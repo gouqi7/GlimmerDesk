@@ -1,33 +1,113 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Keep the mark inside the adaptive icon's central safe area. -->
-    <path
-        android:fillColor="#FF22282B"
-        android:pathData="M33,23H75C82.18,23 88,28.82 88,36V54H20V36C20,28.82 25.82,23 33,23Z" />
-    <path
-        android:fillColor="#FF15191B"
-        android:pathData="M20,54H88V72C88,79.18 82.18,85 75,85H33C25.82,85 20,79.18 20,72Z" />
+    <!-- Subtle midnight halo behind the glass horizon card -->
+    <path android:pathData="M54,18A36,36 0 1,1 53.99,18Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="36">
+                <item android:color="#33283D68" android:offset="0.0" />
+                <item android:color="#000E1424" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper dark-glass flip card -->
+    <path android:pathData="M29,31H79C82.87,31 86,34.13 86,38V54H22V38C22,34.13 25.13,31 29,31Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="31"
+                android:endX="54"
+                android:endY="54">
+                <item android:color="#FF29344C" android:offset="0.0" />
+                <item android:color="#FF1A2234" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Lower dark-glass flip card -->
+    <path android:pathData="M22,54H86V70C86,73.87 82.87,77 79,77H29C25.13,77 22,73.87 22,70Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="54"
+                android:endX="54"
+                android:endY="77">
+                <item android:color="#FF141B2B" android:offset="0.0" />
+                <item android:color="#FF1C2539" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp glass card rim -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FF515C60"
-        android:strokeWidth="1.1"
-        android:pathData="M33,23H75C82.18,23 88,28.82 88,36V72C88,79.18 82.18,85 75,85H33C25.82,85 20,79.18 20,72V36C20,28.82 25.82,23 33,23Z" />
-    <!-- Bold, mechanically grounded numerals that remain legible at launcher size. -->
+        android:strokeColor="#667F96C2"
+        android:strokeWidth="1.2"
+        android:pathData="M29,31H79C82.87,31 86,34.13 86,38V70C86,73.87 82.87,77 79,77H29C25.13,77 22,73.87 22,70V38C22,34.13 25.13,31 29,31Z" />
+
+    <!-- Warm amber-gold horizon split line -->
+    <path android:pathData="M23,53.2H85V55.0H23Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="23"
+                android:startY="54"
+                android:endX="85"
+                android:endY="54">
+                <item android:color="#AA9B7542" android:offset="0.0" />
+                <item android:color="#FFFFE3A3" android:offset="0.5" />
+                <item android:color="#AA9B7542" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft ambient eye glow -->
+    <path android:fillColor="#33F8D488" android:pathData="M34,42.5H48C50.21,42.5 52,44.29 52,46.5C52,48.71 50.21,50.5 48,50.5H34C31.79,50.5 30,48.71 30,46.5C30,44.29 31.79,42.5 34,42.5Z" />
+    <path android:fillColor="#33F8D488" android:pathData="M60,42.5H74C76.21,42.5 78,44.29 78,46.5C78,48.71 76.21,50.5 74,50.5H60C57.79,50.5 56,48.71 56,46.5C56,44.29 57.79,42.5 60,42.5Z" />
+
+    <!-- Serene companion luminous eyes (warm starlight gold with cool cyan glint) -->
+    <path android:pathData="M35.5,43.5H46.5C48.16,43.5 49.5,44.84 49.5,46.5C49.5,48.16 48.16,49.5 46.5,49.5H35.5C33.84,49.5 32.5,48.16 32.5,46.5C32.5,44.84 33.84,43.5 35.5,43.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32.5"
+                android:startY="43.5"
+                android:endX="49.5"
+                android:endY="49.5">
+                <item android:color="#FFB3ECFF" android:offset="0.0" />
+                <item android:color="#FFFFE7AA" android:offset="0.45" />
+                <item android:color="#FFF3C66E" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M61.5,43.5H72.5C74.16,43.5 75.5,44.84 75.5,46.5C75.5,48.16 74.16,49.5 72.5,49.5H61.5C59.84,49.5 58.5,48.16 58.5,46.5C58.5,44.84 59.84,43.5 61.5,43.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="75.5"
+                android:startY="43.5"
+                android:endX="58.5"
+                android:endY="49.5">
+                <item android:color="#FFB3ECFF" android:offset="0.0" />
+                <item android:color="#FFFFE7AA" android:offset="0.45" />
+                <item android:color="#FFF3C66E" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Delicate four-point star sparkle -->
     <path
-        android:fillColor="#FFF7F4EE"
-        android:pathData="M31,44L38,37H45V70H49V75H30V70H38V46L34,50Z" />
-    <path
-        android:fillColor="#FFF7F4EE"
-        android:fillType="evenOdd"
-        android:pathData="M65,37C72.18,37 77,41.1 77,47.2C77,50.8 75.2,53.4 72.1,55C76.15,56.75 78,59.65 78,64.1C78,71.2 72.5,75 65,75C57.5,75 52,71.2 52,64.1C52,59.65 53.85,56.75 57.9,55C54.8,53.4 53,50.8 53,47.2C53,41.1 57.82,37 65,37Z M65,42C61.4,42 59.5,44.1 59.5,47.1C59.5,50.05 61.4,52 65,52C68.6,52 70.5,50.05 70.5,47.1C70.5,44.1 68.6,42 65,42Z M65,58C60.95,58 58.6,60.25 58.6,63.9C58.6,67.65 60.95,69.9 65,69.9C69.05,69.9 71.4,67.65 71.4,63.9C71.4,60.25 69.05,58 65,58Z" />
-    <path
-        android:fillColor="#FF070A0C"
-        android:pathData="M20,53H88V56H20Z" />
-    <path
-        android:fillColor="#FF50595D"
-        android:pathData="M25,55.6H83V56.4H25Z" />
+        android:fillColor="#FFFCE2A6"
+        android:pathData="M78,36.2L79.1,39.0L81.9,40.1L79.1,41.2L78,44.0L76.9,41.2L74.1,40.1L76.9,39.0Z" />
 </vector>

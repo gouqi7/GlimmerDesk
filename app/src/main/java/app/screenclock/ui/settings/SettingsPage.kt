@@ -3,8 +3,8 @@ package app.screenclock.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.screenclock.ui.clock.ClockViewModel
 
 /** Reads the settings snapshot out of the view model and hands it to the shell. */
@@ -16,6 +16,7 @@ fun SettingsPage(viewModel: ClockViewModel) {
     val bedside by viewModel.bedside.collectAsStateWithLifecycle()
     val ceremonyLook by viewModel.ceremonyLook.collectAsStateWithLifecycle()
     val appearanceTone by viewModel.appearanceTone.collectAsStateWithLifecycle()
+    val caiyunToken by viewModel.caiyunToken.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val version = remember(context) {
         try {
@@ -38,11 +39,17 @@ fun SettingsPage(viewModel: ClockViewModel) {
         showWeekday = clock?.showWeekday ?: defaults.showWeekday,
         showLunarDate = clock?.showLunarDate ?: defaults.showLunarDate,
         showHoliday = clock?.showHoliday ?: defaults.showHoliday,
+        flipSoundEnabled = clock?.flipSoundEnabled ?: defaults.flipSoundEnabled,
+        flipSoundLevel = clock?.flipSoundLevel ?: defaults.flipSoundLevel,
+        frontCameraEnabled = clock?.frontCameraEnabled ?: defaults.frontCameraEnabled,
+        presenceAutoDim = clock?.presenceAutoDim ?: defaults.presenceAutoDim,
+        presenceTimeout = clock?.presenceTimeout ?: defaults.presenceTimeout,
         weatherEnabled = clock?.weatherEnabled ?: false,
         useLocation = clock?.useLocation ?: false,
         cityLabel = clock?.cityLabel,
         weather = clock?.weather,
         weatherPanel = weatherPanel,
+        caiyunToken = caiyunToken,
         burnInEnabled = burnIn.enabled,
         burnInTheme = burnIn.theme,
         burnInIdleMillis = burnIn.idleMillis,
@@ -68,12 +75,18 @@ fun SettingsPage(viewModel: ClockViewModel) {
         onShowWeekday = viewModel::setShowWeekday,
         onShowLunarDate = viewModel::setShowLunarDate,
         onShowHoliday = viewModel::setShowHoliday,
+        onFlipSoundEnabled = viewModel::setFlipSoundEnabled,
+        onFlipSoundLevel = viewModel::setFlipSoundLevel,
+        onFrontCameraEnabled = viewModel::setFrontCameraEnabled,
+        onPresenceAutoDim = viewModel::setPresenceAutoDim,
+        onPresenceTimeout = viewModel::setPresenceTimeout,
         onWeatherEnabled = viewModel::setWeatherEnabled,
         onUseLocation = viewModel::setUseLocation,
         onLocate = viewModel::useCurrentLocation,
         onLocationDenied = viewModel::onLocationDenied,
         onSearch = viewModel::searchCity,
         onSelectCity = viewModel::selectCity,
+        onCaiyunToken = viewModel::setCaiyunToken,
         onBurnInEnabled = viewModel::setBurnInEnabled,
         onBurnInTheme = viewModel::setBurnInTheme,
         onBurnInIdleMillis = viewModel::setBurnInIdleMillis,

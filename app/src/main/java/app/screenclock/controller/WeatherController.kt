@@ -1,11 +1,13 @@
 package app.screenclock.controller
 
+import app.screenclock.data.weather.CaiyunClient
 import app.screenclock.data.weather.CoarseLocator
 import app.screenclock.data.weather.WeatherSource
 import app.screenclock.data.weather.WeatherStore
 import app.screenclock.domain.weather.CityCandidate
 import app.screenclock.domain.weather.SavedCity
 import app.screenclock.domain.weather.coordinateOk
+import app.screenclock.domain.weather.normalizeCaiyunToken
 import app.screenclock.domain.weather.normalizeCityQuery
 import app.screenclock.domain.weather.shouldFetchWeather
 import app.screenclock.domain.weather.weatherAttemptAllowed
@@ -49,6 +51,8 @@ class WeatherController(
     private val locator: CoarseLocator,
     private val time: ClockTime,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Builds the alternate forecast source once the user supplies a Caiyun token. */
+    private val caiyunSource: (String) -> WeatherSource = { CaiyunClient(it) },
 ) {
     private val panelState = MutableStateFlow(WeatherPanel())
     val panel: StateFlow<WeatherPanel> = panelState.asStateFlow()
@@ -187,6 +191,17 @@ class WeatherController(
         }
     }
 
+    /** Saving a token switches the forecast source; a bad token just keeps Open-Meteo. */
+    fun setCaiyunToken(raw: String) {
+        val token = normalizeCaiyunToken(raw)
+        scope.launchPersisting {
+            store.setCaiyunToken(token)
+            // Try the new source at once so a bad token shows up as Unavailable now.
+            weatherAttemptAtEpochMillis = null
+            refreshNow()
+        }
+    }
+
     fun selectCity(city: CityCandidate) {
         if (!coordinateOk(city.latitude, city.longitude)) return
         searchJob?.cancel()
@@ -214,11 +229,12 @@ class WeatherController(
         }
         if (!foreground || !want || city == null) return
         weatherAttemptAtEpochMillis = nowMillis
+        val forecastSource = prefs.caiyunToken?.let(caiyunSource) ?: source
         try {
             val cache = withContext(io) {
                 coroutineContext.ensureActive()
                 if (!foreground) return@withContext null
-                source.forecast(city.latitude, city.longitude, time.nowMillis())
+                forecastSource.forecast(city.latitude, city.longitude, time.nowMillis())
             } ?: return
             coroutineContext.ensureActive()
             if (!foreground) return

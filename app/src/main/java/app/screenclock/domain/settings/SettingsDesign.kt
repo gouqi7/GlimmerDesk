@@ -260,6 +260,8 @@ fun settingsIndex(
     colorwayTitle: String,
     hourTitle: String,
     dateToggles: List<String>,
+    flipSoundTitle: String,
+    frontCameraTitle: String,
     datePositionTitle: String,
     digitSizeTitle: String,
     weatherTitle: String,
@@ -284,6 +286,8 @@ fun settingsIndex(
     add(SettingsHit(themeTitle, listOf("皮肤", "翻页", "简约", "模拟", "地球", "霓虹", "灯管", "极简"), SettingsPage.Theme))
     add(SettingsHit(colorwayTitle, listOf("墨黑", "素白", "深灰"), SettingsPage.Theme, "colorway"))
     add(SettingsHit(hourTitle, listOf("12 小时", "24 小时", "上午", "下午"), SettingsPage.Display, "hour"))
+    add(SettingsHit(flipSoundTitle, listOf("音量", "声音", "静音"), SettingsPage.Display, "flipSound"))
+    add(SettingsHit(frontCameraTitle, listOf("前摄", "传感器", "人在", "取帧"), SettingsPage.Display, "frontCamera"))
     dateToggles.forEachIndexed { index, title ->
         val keys = listOf("date", "year", "weekday", "lunar", "holiday")
         add(SettingsHit(title, emptyList(), SettingsPage.Display, keys.getOrElse(index) { "date" }))

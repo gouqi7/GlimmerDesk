@@ -6,11 +6,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.time.ClockPreferences
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
 import app.screenclock.domain.time.DigitSize
+import app.screenclock.domain.time.FlipSoundLevel
 import app.screenclock.domain.time.HourMode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,11 @@ private val ThemeKey = stringPreferencesKey("theme")
 private val ColorwayKey = stringPreferencesKey("colorway")
 private val DatePositionKey = stringPreferencesKey("date_position")
 private val DigitSizeKey = stringPreferencesKey("digit_size")
+private val FlipSoundKey = booleanPreferencesKey("flip_sound_enabled")
+private val FlipSoundLevelKey = stringPreferencesKey("flip_sound_level")
+private val FrontCameraKey = booleanPreferencesKey("front_camera_enabled")
+private val PresenceAutoDimKey = booleanPreferencesKey("presence_auto_dim")
+private val PresenceTimeoutKey = stringPreferencesKey("presence_timeout")
 
 class SettingsRepository(private val context: Context) : SettingsStore {
     override val settings: Flow<ClockPreferences> = context.clockSettingsStore.data
@@ -83,9 +90,29 @@ class SettingsRepository(private val context: Context) : SettingsStore {
     override suspend fun setDigitSize(size: DigitSize) {
         context.clockSettingsStore.edit { prefs -> prefs[DigitSizeKey] = size.name }
     }
+
+    override suspend fun setFlipSoundEnabled(enabled: Boolean) {
+        context.clockSettingsStore.edit { it[FlipSoundKey] = enabled }
+    }
+
+    override suspend fun setFlipSoundLevel(level: FlipSoundLevel) {
+        context.clockSettingsStore.edit { it[FlipSoundLevelKey] = level.name }
+    }
+
+    override suspend fun setFrontCameraEnabled(enabled: Boolean) {
+        context.clockSettingsStore.edit { it[FrontCameraKey] = enabled }
+    }
+
+    override suspend fun setPresenceAutoDim(enabled: Boolean) {
+        context.clockSettingsStore.edit { it[PresenceAutoDimKey] = enabled }
+    }
+
+    override suspend fun setPresenceTimeout(timeout: PresenceTimeout) {
+        context.clockSettingsStore.edit { it[PresenceTimeoutKey] = timeout.name }
+    }
 }
 
-private fun Preferences.toClockPreferences(): ClockPreferences {
+internal fun Preferences.toClockPreferences(): ClockPreferences {
     return ClockPreferences(
         hourMode = HourMode.fromStored(this[HourModeKey]),
         showDate = this[ShowDateKey] ?: true,
@@ -97,5 +124,10 @@ private fun Preferences.toClockPreferences(): ClockPreferences {
         colorway = ColorwayId.fromStored(this[ColorwayKey]),
         datePosition = DatePosition.fromStored(this[DatePositionKey]),
         digitSize = DigitSize.fromStored(this[DigitSizeKey]),
+        flipSoundEnabled = this[FlipSoundKey] ?: false,
+        flipSoundLevel = FlipSoundLevel.fromStored(this[FlipSoundLevelKey]),
+        frontCameraEnabled = this[FrontCameraKey] ?: false,
+        presenceAutoDim = this[PresenceAutoDimKey] ?: true,
+        presenceTimeout = PresenceTimeout.fromStored(this[PresenceTimeoutKey]),
     )
 }

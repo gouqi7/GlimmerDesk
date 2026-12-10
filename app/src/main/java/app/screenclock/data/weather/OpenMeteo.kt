@@ -17,8 +17,9 @@ import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.util.Locale
 
-private const val GEOCODING_HOST = "geocoding-api.open-meteo.com"
-private const val FORECAST_HOST = "api.open-meteo.com"
+internal const val GEOCODING_HOST = "geocoding-api.open-meteo.com"
+internal const val FORECAST_HOST = "api.open-meteo.com"
+internal const val CAIYUN_HOST = "api.caiyunapp.com"
 private const val BODY_LIMIT_BYTES = 256 * 1024
 private const val TOTAL_TIMEOUT_NANOS = 15_000_000_000L
 
@@ -44,6 +45,9 @@ internal fun allowedWeatherUrl(url: String): Boolean {
     return when {
         host.equals(GEOCODING_HOST, ignoreCase = true) -> path == "/v1/search"
         host.equals(FORECAST_HOST, ignoreCase = true) -> path == "/v1/forecast"
+        // /v2.5/{token}/{lng},{lat}/weather.json — the token is a path segment.
+        host.equals(CAIYUN_HOST, ignoreCase = true) ->
+            path.startsWith("/v2.5/") && path.endsWith("/weather.json")
         else -> false
     }
 }
@@ -54,7 +58,7 @@ internal fun searchUrl(query: String): String {
 }
 
 /** Plain decimal text; `Double.toString` would emit `1.0E-5` near the equator or meridian. */
-private fun coordinateText(value: Double): String = String.format(Locale.ROOT, "%.4f", value)
+internal fun coordinateText(value: Double): String = String.format(Locale.ROOT, "%.4f", value)
 
 internal fun forecastUrl(latitude: Double, longitude: Double): String {
     require(coordinateOk(latitude, longitude))

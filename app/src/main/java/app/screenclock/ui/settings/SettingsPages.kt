@@ -68,12 +68,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.screenclock.R
 import app.screenclock.controller.WeatherNotice
+import app.screenclock.data.camera.hasCameraPermission
+import app.screenclock.data.camera.hasFrontCamera
 import app.screenclock.data.update.UpdateChecker
 import app.screenclock.domain.burnin.IDLE_MAX_MILLIS
 import app.screenclock.domain.burnin.IDLE_MIN_MILLIS
@@ -92,8 +96,9 @@ import app.screenclock.domain.settings.nightBarSpans
 import app.screenclock.domain.settings.rhythmWeights
 import app.screenclock.domain.settings.runFromSeconds
 import app.screenclock.domain.settings.stepIdleMillis
+import app.screenclock.domain.presence.PresenceTimeout
+import app.screenclock.domain.time.FlipSoundLevel
 import app.screenclock.domain.settings.stepRunMillis
-import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
 import app.screenclock.domain.time.DigitSize
@@ -187,7 +192,7 @@ private fun ThemePage(
         onTheme = { actions.onTheme(it) },
         short = settingsIsShort(LocalConfiguration.current.screenHeightDp.toFloat()),
     )
-    if (ui.theme == ClockThemeId.Flip) {
+    if (ui.theme.supportsColorway) {
         Spacer(Modifier.height(16.dp))
         HighlightTarget(palette, "colorway", highlight, onHighlightShown) {
         SegmentedTile(
@@ -242,6 +247,8 @@ private fun DisplayPage(
     highlight: String?,
     onHighlightShown: () -> Unit,
 ) {
+    ClockHardwareSettings(ui, actions, palette, highlight, onHighlightShown)
+    Spacer(Modifier.height(14.dp))
     ClockPreview(ui)
     Spacer(Modifier.height(14.dp))
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -281,6 +288,109 @@ private fun DisplayPage(
         }
         HighlightTarget(palette, "holiday", highlight, onHighlightShown) {
             SwitchTile(palette, stringResource(R.string.show_holiday), ui.showHoliday, actions.onShowHoliday, false, true, enabled = ui.showDate)
+        }
+    }
+}
+
+@Composable
+private fun ClockHardwareSettings(
+    ui: SettingsUi,
+    actions: SettingsActions,
+    palette: UiPalette,
+    highlight: String?,
+    onHighlightShown: () -> Unit,
+) {
+    val context = LocalContext.current
+    val hasFrontCamera = remember(context) { context.hasFrontCamera() }
+    var granted by remember(context) { mutableStateOf(context.hasCameraPermission()) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        granted = context.hasCameraPermission()
+        onPauseOrDispose { }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        granted = allowed
+        denied = !allowed
+        actions.onFrontCameraEnabled(allowed)
+    }
+    val needsPermission = hasFrontCamera && !granted && (denied || ui.frontCameraEnabled)
+    val showPresenceTuning = hasFrontCamera && granted && ui.frontCameraEnabled
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        HighlightTarget(palette, "flipSound", highlight, onHighlightShown) {
+            SwitchTile(
+                palette, stringResource(R.string.flip_sound), ui.flipSoundEnabled, actions.onFlipSoundEnabled,
+                first = true, last = false, note = stringResource(R.string.flip_sound_desc),
+            )
+        }
+        if (ui.flipSoundEnabled) {
+            SegmentedTile(
+                palette = palette,
+                label = stringResource(R.string.flip_sound_level),
+                options = FlipSoundLevel.entries.zip(
+                    listOf(R.string.flip_sound_low, R.string.flip_sound_medium, R.string.flip_sound_high),
+                ).map { (level, label) -> stringResource(label) to (ui.flipSoundLevel == level) },
+                onSelect = { actions.onFlipSoundLevel(FlipSoundLevel.entries[it]) },
+                first = false,
+                last = false,
+            )
+        }
+        HighlightTarget(palette, "frontCamera", highlight, onHighlightShown) {
+            SwitchTile(
+                palette = palette,
+                label = stringResource(R.string.front_camera),
+                checked = ui.frontCameraEnabled,
+                onCheckedChange = { enabled ->
+                    if (!enabled || context.hasCameraPermission()) {
+                        denied = false
+                        actions.onFrontCameraEnabled(enabled)
+                    } else {
+                        permission.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                first = false,
+                last = !needsPermission && !showPresenceTuning,
+                note = stringResource(if (hasFrontCamera) R.string.front_camera_desc else R.string.front_camera_missing),
+                enabled = hasFrontCamera || ui.frontCameraEnabled,
+            )
+        }
+        if (showPresenceTuning) {
+            SwitchTile(
+                palette = palette,
+                label = stringResource(R.string.presence_auto_dim),
+                checked = ui.presenceAutoDim,
+                onCheckedChange = actions.onPresenceAutoDim,
+                first = false,
+                last = false,
+                note = stringResource(R.string.presence_auto_dim_desc),
+            )
+            SegmentedTile(
+                palette = palette,
+                label = stringResource(R.string.presence_timeout),
+                options = PresenceTimeout.entries.zip(
+                    listOf(
+                        R.string.presence_timeout_30s,
+                        R.string.presence_timeout_1m,
+                        R.string.presence_timeout_3m,
+                        R.string.presence_timeout_5m,
+                    ),
+                ).map { (timeout, label) -> stringResource(label) to (ui.presenceTimeout == timeout) },
+                onSelect = { actions.onPresenceTimeout(PresenceTimeout.entries[it]) },
+                first = false,
+                last = !needsPermission,
+            )
+        }
+        if (needsPermission) {
+            Tile(palette = palette, first = false, last = true) {
+                Text(stringResource(R.string.front_camera_denied), color = palette.on2, fontSize = 13.sp)
+                TextButton(onClick = {
+                    try {
+                        val uri = Uri.fromParts("package", context.packageName, null)
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                    } catch (_: ActivityNotFoundException) { }
+                }) {
+                    Text(stringResource(R.string.front_camera_system_settings))
+                }
+            }
         }
     }
 }
@@ -453,6 +563,71 @@ private fun WeatherBody(
             }
             WeatherStatus(ui, actions, palette)
         }
+        }
+        CaiyunTokenTile(ui, actions, palette)
+    }
+}
+
+@Composable
+private fun CaiyunTokenTile(ui: SettingsUi, actions: SettingsActions, palette: UiPalette) {
+    val context = LocalContext.current
+    val saved = ui.caiyunToken
+    var tokenDraft by rememberSaveable(saved) { mutableStateOf(saved.orEmpty()) }
+    val dirty = tokenDraft.trim() != saved.orEmpty()
+    Tile(palette = palette, first = false, last = true, minHeight = 0.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val shape = RoundedCornerShape(14.dp)
+            OutlinedTextField(
+                value = tokenDraft,
+                onValueChange = { tokenDraft = it.take(64) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                textStyle = TextStyle(color = palette.on, fontSize = 16.sp),
+                shape = shape,
+                visualTransformation = PasswordVisualTransformation(),
+                placeholder = {
+                    Text(text = stringResource(R.string.weather_caiyun_hint), color = palette.on3, fontSize = 16.sp)
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (dirty) actions.onCaiyunToken(tokenDraft) }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = palette.on,
+                    unfocusedTextColor = palette.on,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.outline.copy(alpha = 0.5f),
+                    cursorColor = palette.accent,
+                ),
+            )
+            if (dirty) {
+                Spacer(Modifier.width(10.dp))
+                TextButton(onClick = { actions.onCaiyunToken(tokenDraft) }) {
+                    Text(text = stringResource(R.string.weather_caiyun_save), color = palette.accent, fontSize = 16.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (saved != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.weather_caiyun_saved),
+                    color = palette.on3,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { actions.onCaiyunToken("") }) {
+                    Text(text = stringResource(R.string.weather_caiyun_clear), color = palette.on3, fontSize = 14.sp)
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.weather_caiyun_get),
+                color = palette.accent,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { openLink(context, "https://dashboard.caiyunapp.com/") }
+                    .padding(vertical = 2.dp),
+            )
         }
     }
 }
@@ -1106,24 +1281,15 @@ private fun AboutPage(ui: SettingsUi, palette: UiPalette) {
     val context = LocalContext.current
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
-        Box(
+        Image(
+            painter = painterResource(R.drawable.app_brand_icon),
+            contentDescription = stringResource(R.string.app_name),
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(84.dp)
+                .size(88.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF080A0C)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 40.dp, height = 46.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF17171A))
-                    .border(1.dp, Color(0xFF3A3A3E), RoundedCornerShape(6.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "18", color = Color(0xFFF1EDE4), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            }
-        }
+                .border(1.dp, palette.tileBorder, RoundedCornerShape(22.dp)),
+        )
         Spacer(Modifier.height(14.dp))
         Text(text = stringResource(R.string.app_name), color = palette.on, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         if (ui.version.isNotEmpty()) {
@@ -1140,32 +1306,13 @@ private fun AboutPage(ui: SettingsUi, palette: UiPalette) {
         Spacer(Modifier.height(20.dp))
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        UpdateCheckTile(ui.version, palette, first = true, last = false)
-        LinkTile(palette, stringResource(R.string.about_github)) {
-            openLink(context, "https://github.com/AlexWuYh/ScreenClock")
-        }
-        Tile(
+        NoteTile(
             palette = palette,
-            first = false,
+            title = stringResource(R.string.about_upgrade_note_title),
+            note = stringResource(R.string.about_upgrade_note_body),
+            first = true,
             last = true,
-            onClick = { openLink(context, "https://github.com/AlexWuYh") },
-            minHeight = 64.dp,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.author_avatar),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(40.dp).clip(CircleShape),
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.about_author_name), color = palette.on, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text(text = stringResource(R.string.about_author_link), color = palette.on3, fontSize = 13.sp)
-                }
-                AppIcon(kind = AppIconKind.Link, tint = palette.on3, size = 17.dp)
-            }
-        }
+        )
     }
     Spacer(Modifier.height(16.dp))
     Text(
@@ -1192,22 +1339,23 @@ private fun AboutPage(ui: SettingsUi, palette: UiPalette) {
         val credits = listOf(
             R.string.credit_lunar_name to R.string.credit_lunar_detail,
             R.string.credit_meteo_name to R.string.credit_meteo_detail,
+            R.string.credit_caiyun_name to R.string.credit_caiyun_detail,
             R.string.credit_fonts_name to R.string.credit_fonts_detail,
             R.string.credit_nasa_name to R.string.credit_nasa_detail,
         )
         credits.forEachIndexed { index, (name, detail) ->
-            val meteo = name == R.string.credit_meteo_name
+            val link = when (name) {
+                R.string.credit_meteo_name -> "https://open-meteo.com/"
+                R.string.credit_caiyun_name -> "https://open.caiyunapp.com/"
+                else -> null
+            }
             CreditTile(
                 palette = palette,
                 name = stringResource(name),
                 detail = stringResource(detail),
                 first = index == 0,
                 last = index == credits.lastIndex,
-                onClick = if (meteo) {
-                    { openLink(context, "https://open-meteo.com/") }
-                } else {
-                    null
-                },
+                onClick = link?.let { url -> { openLink(context, url) } },
             )
         }
     }

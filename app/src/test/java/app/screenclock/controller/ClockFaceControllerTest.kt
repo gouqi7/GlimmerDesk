@@ -3,6 +3,7 @@ package app.screenclock.controller
 import app.screenclock.data.occasion.SixTailCalendar
 import app.screenclock.data.settings.SettingsStore
 import app.screenclock.data.weather.WeatherStore
+import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.time.ClockPreferences
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
@@ -11,8 +12,8 @@ import app.screenclock.domain.time.DigitSize
 import app.screenclock.domain.time.HourMode
 import app.screenclock.domain.weather.SavedCity
 import app.screenclock.domain.weather.WeatherCache
-import java.time.LocalDate
 import app.screenclock.domain.weather.WeatherPreferences
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +89,10 @@ private class FaceWeatherStore : WeatherStore {
     override suspend fun saveCache(cache: WeatherCache) {
         state.value = state.value.copy(cache = cache)
     }
+
+    override suspend fun setCaiyunToken(token: String?) {
+        state.value = state.value.copy(caiyunToken = token)
+    }
 }
 
 class ClockFaceControllerTest {
@@ -119,13 +124,22 @@ class ClockFaceControllerTest {
     }
 
     @Test
-    fun layoutChoicesReachTheClockFace() {
+    fun layoutAndPresenceChoicesReachTheClockFace() {
         val settings = FakeSettingsStore().apply {
-            state.value = ClockPreferences(datePosition = DatePosition.Below, digitSize = DigitSize.Large)
+            state.value = ClockPreferences(
+                datePosition = DatePosition.Below,
+                digitSize = DigitSize.Large,
+                frontCameraEnabled = true,
+                presenceAutoDim = false,
+                presenceTimeout = PresenceTimeout.Min3,
+            )
         }
         val state = requireNotNull(controller(settings = settings).clock.value)
         assertEquals(DatePosition.Below, state.datePosition)
         assertEquals(DigitSize.Large, state.digitSize)
+        assertTrue(state.frontCameraEnabled)
+        assertEquals(false, state.presenceAutoDim)
+        assertEquals(PresenceTimeout.Min3, state.presenceTimeout)
     }
 
     @Test
@@ -182,7 +196,6 @@ class ClockFaceControllerTest {
     fun theMinuteLoopHandsControlBackEachMinute() {
         var ticks = 0
         controller(onMinute = { ticks++ })
-        // The loop runs its first pass at once, then waits for the minute boundary.
         assertTrue(ticks >= 1)
     }
 }

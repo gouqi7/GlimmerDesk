@@ -131,6 +131,8 @@ class SettingsDesignTest {
         colorwayTitle = "翻页配色",
         hourTitle = "小时制",
         dateToggles = listOf("显示日期", "显示年份", "显示星期", "显示农历", "显示节日"),
+        flipSoundTitle = "翻页音效",
+        frontCameraTitle = "前置摄像头",
         datePositionTitle = "日期位置",
         digitSizeTitle = "数字大小",
         weatherTitle = "显示天气",
@@ -168,6 +170,8 @@ class SettingsDesignTest {
         assertTrue(searchSettings(index(), "定位").any { it.page == SettingsPage.Weather })
         assertTrue(searchSettings(index(), "24 小时").any { it.page == SettingsPage.Display })
         assertTrue(searchSettings(index(), "字号").any { it.page == SettingsPage.Layout })
+        assertEquals("flipSound", searchSettings(index(), "音量").single().key)
+        assertEquals("frontCamera", searchSettings(index(), "人在").single().key)
     }
 
     @Test

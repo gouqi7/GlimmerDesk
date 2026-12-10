@@ -1,7 +1,9 @@
 package app.screenclock.domain.time
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClockThemeTest {
@@ -14,31 +16,24 @@ class ClockThemeTest {
             assertEquals(colorway, ColorwayId.fromStored(colorway.name))
         }
         assertEquals(ClockThemeId.Neon, ClockThemeId.fromStored("Neon"))
-        assertEquals(ClockThemeId.Bikini, ClockThemeId.fromStored("Bikini"))
-        assertEquals(ClockThemeId.Family, ClockThemeId.fromStored("Family"))
         assertEquals(ColorwayId.SnowWhite, ColorwayId.fromStored("SnowWhite"))
     }
 
     @Test
-    fun showcasedThemesPutTheSixReferencesFirstAndKeepTubeAvailable() {
-        assertEquals(
-            listOf(
-                ClockThemeId.Flip, ClockThemeId.Digital, ClockThemeId.Analog,
-                ClockThemeId.Earth, ClockThemeId.Fluid, ClockThemeId.Neon, ClockThemeId.Tube,
-                ClockThemeId.Couple,
-                ClockThemeId.Family, ClockThemeId.SpongePat, ClockThemeId.Krabs, ClockThemeId.Bikini, ClockThemeId.Minimal,
-            ),
-            showcasedThemes,
-        )
-        assertEquals(ClockThemeId.Digital, nextShowcaseTheme(ClockThemeId.Flip))
-        assertEquals(ClockThemeId.Couple, nextShowcaseTheme(ClockThemeId.Tube))
-        assertEquals(ClockThemeId.Flip, nextShowcaseTheme(ClockThemeId.Minimal))
+    fun pickerPutsFlipFirstAndIncludesEveryThemeOnce() {
+        assertEquals(ClockThemeId.Flip, showcasedThemes.first())
+        assertEquals(ClockThemeId.entries.size, showcasedThemes.size)
+        assertEquals(ClockThemeId.entries.toSet(), showcasedThemes.toSet())
+        assertTrue(ClockThemeId.Flip.supportsColorway)
+        assertFalse(ClockThemeId.Earth.supportsColorway)
     }
 
     @Test
-    fun storedThemeAndColorwayFallBackToTheDefaults() {
+    fun retiredAndUnknownThemesFallBackToFlip() {
         assertEquals(ClockThemeId.Flip, ClockThemeId.fromStored(null))
-        assertEquals(ClockThemeId.Flip, ClockThemeId.fromStored("slow"))
+        assertEquals(ClockThemeId.Flip, ClockThemeId.fromStored("Portrait"))
+        assertEquals(ClockThemeId.Flip, ClockThemeId.fromStored("Bikini"))
+        assertEquals(ClockThemeId.Flip, ClockThemeId.fromStored("Family"))
         assertEquals(ClockThemeId.Tube, ClockThemeId.fromStored("Tube"))
         assertEquals(ColorwayId.InkBlack, ColorwayId.fromStored(null))
         assertEquals(ColorwayId.InkBlack, ColorwayId.fromStored("Paper"))

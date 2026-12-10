@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +35,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,9 +45,9 @@ import androidx.compose.ui.unit.sp
 import app.screenclock.R
 import app.screenclock.domain.burnin.ScreensaverTheme
 import app.screenclock.domain.occasion.CeremonyStyle
-import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.settings.settingsPreviewHeight
 import app.screenclock.domain.settings.settingsThemeColumns
+import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.showcasedThemes
 import app.screenclock.domain.weather.formatWeatherLine
 import app.screenclock.ui.UiPalette
@@ -55,7 +55,7 @@ import app.screenclock.ui.ceremony.CeremonyPalette
 import app.screenclock.ui.ceremony.ceremonyPalette
 import app.screenclock.ui.clock.ScreensaverVideo
 import app.screenclock.ui.theme.ThemedClock
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.key
 
 /** A real, non-animating clock face in a rounded frame; the top preview of a page. */
 @Composable
@@ -80,11 +80,6 @@ internal fun ClockPreview(
     }
 }
 
-/**
- * The shared live rendering used by the page preview and the theme grid. These are always
- * previews: a settings page shows a scaled-down face, so the scaffold must shrink its date
- * and footer lines too, or the digits are squeezed into whatever height is left.
- */
 @Composable
 internal fun ClockFace(
     ui: SettingsUi,
@@ -111,10 +106,6 @@ internal fun ClockFace(
     }
 }
 
-/**
- * The theme grid. Previews appear one per frame so opening the page never waits on
- * drawing all of them at once.
- */
 @Composable
 internal fun ThemeGrid(
     ui: SettingsUi,
@@ -215,12 +206,7 @@ internal fun themeSubtitle(id: ClockThemeId): Int = when (id) {
     ClockThemeId.Earth -> R.string.theme_earth_desc
     ClockThemeId.Fluid -> R.string.theme_fluid_desc
     ClockThemeId.Neon -> R.string.theme_neon_desc
-    ClockThemeId.Couple -> R.string.theme_couple_desc
     ClockThemeId.Minimal -> R.string.theme_minimal_desc
-    ClockThemeId.Family -> R.string.theme_family_desc
-    ClockThemeId.SpongePat -> R.string.theme_spongepat_desc
-    ClockThemeId.Krabs -> R.string.theme_krabs_desc
-    ClockThemeId.Bikini -> R.string.theme_bikini_desc
 }
 
 internal fun themeLabel(id: ClockThemeId): Int = when (id) {
@@ -231,18 +217,9 @@ internal fun themeLabel(id: ClockThemeId): Int = when (id) {
     ClockThemeId.Earth -> R.string.theme_earth
     ClockThemeId.Fluid -> R.string.theme_fluid
     ClockThemeId.Neon -> R.string.theme_neon
-    ClockThemeId.Couple -> R.string.theme_couple
     ClockThemeId.Minimal -> R.string.theme_minimal
-    ClockThemeId.Family -> R.string.theme_family
-    ClockThemeId.SpongePat -> R.string.theme_spongepat
-    ClockThemeId.Krabs -> R.string.theme_krabs
-    ClockThemeId.Bikini -> R.string.theme_bikini
 }
 
-/**
- * The 16:9 screensaver preview. Video themes play for real; the drift theme shows a small
- * clock wandering, so the difference between them is visible before it runs.
- */
 @Composable
 internal fun ScreensaverPreview(theme: ScreensaverTheme, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
@@ -276,11 +253,6 @@ internal fun ScreensaverPreview(theme: ScreensaverTheme, modifier: Modifier = Mo
     }
 }
 
-/**
- * The two countdown designs as small previews, drawn with the real palette of the chosen
- * tone so the choice reads before opening the page. Card gives each number its own little
- * chip on a soft background; immersive puts the numbers straight on the gradient.
- */
 @Composable
 internal fun CeremonyStylePreview(
     style: CeremonyStyle,
@@ -289,7 +261,7 @@ internal fun CeremonyStylePreview(
 ) {
     val palette = remember(style, dark) { ceremonyPalette(style, dark) }
     val shape = RoundedCornerShape(18.dp)
-    val numberColor = if (style == CeremonyStyle.Card) palette.text1 else palette.text1
+    val numberColor = palette.text1
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -297,7 +269,6 @@ internal fun CeremonyStylePreview(
             .clip(shape)
             .background(palette.bg)
             .drawBehind {
-                // The real page glows from two corners; the thumbnail keeps that cue.
                 drawRect(
                     brush = Brush.radialGradient(
                         listOf(palette.glowA, Color.Transparent),

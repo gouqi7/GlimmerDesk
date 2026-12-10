@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.FaceTime
 import app.screenclock.ui.Digit
+import app.screenclock.ui.FaceBright
 import app.screenclock.ui.FlipBackdrop
 import app.screenclock.ui.FlipDarkFlap
 import app.screenclock.ui.GraphiteFlap
@@ -38,6 +39,9 @@ internal fun FlipClock(
     modifier: Modifier = Modifier,
     preview: Boolean = false,
     onOccasionClick: (() -> Unit)? = null,
+    backdrop: Color = FlipBackdrop,
+    softDigits: Boolean = false,
+    compactOverlay: Boolean = false,
 ) {
     val finish = flipFinish(colorway)
     ClockScaffold(
@@ -46,9 +50,10 @@ internal fun FlipClock(
         weatherLine = weatherLine,
         occasionLine = occasionLine,
         expanded = expanded,
-        modifier = modifier.background(FlipBackdrop),
+        modifier = modifier.background(backdrop),
         preview = preview,
         onOccasionClick = onOccasionClick,
+        compactOverlay = compactOverlay,
     ) { stacked, cardWidth, cardHeight, gap ->
         FlapPair(
             hour = face.hourDigits,
@@ -59,7 +64,7 @@ internal fun FlipClock(
             gap = gap,
             animate = animate,
             flapColor = finish.flap,
-            digitColor = finish.digit,
+            digitColor = if (softDigits && finish.digit == Digit) FaceBright else finish.digit,
         )
     }
 }

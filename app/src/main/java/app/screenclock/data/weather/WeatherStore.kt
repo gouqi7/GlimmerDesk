@@ -12,4 +12,5 @@ interface WeatherStore {
     suspend fun setUseLocation(useLocation: Boolean)
     suspend fun replaceCity(city: SavedCity, useLocation: Boolean)
     suspend fun saveCache(cache: WeatherCache)
+    suspend fun setCaiyunToken(token: String?)
 }

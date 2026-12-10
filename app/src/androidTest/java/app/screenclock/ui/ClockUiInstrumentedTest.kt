@@ -10,11 +10,19 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.screenclock.domain.time.ClockThemeId
+import app.screenclock.domain.time.HourMode
+import app.screenclock.domain.time.formatFaceTime
+import app.screenclock.ui.clock.ThemePicker
 import app.screenclock.ui.occasion.DateWheelDialog
+import app.screenclock.ui.settings.SettingsUi
 import app.screenclock.ui.theme.flip.FlipFlaps
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +47,18 @@ class ClockUiInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot.left
         assertTrue("RTL must not reverse numeric groups", hour < minute)
     }
+
+    @Test
+    fun themePickerSelectsClockStyleDirectly() {
+        var selected: ClockThemeId? = null
+        compose.setContent {
+            ThemePicker(SettingsUi(face = sampleTime()), onBack = {}, onSelect = { selected = it })
+        }
+        compose.onNodeWithText("02 · 简约数字").performClick()
+        compose.runOnIdle { assertEquals(ClockThemeId.Digital, selected) }
+    }
+
+    private fun sampleTime() = formatFaceTime(14, 30, HourMode.H24, systemIs24Hour = true)
 
     @Test
     fun dateWheelAnnouncesCurrentSelectionAndOffersAdjustment() {

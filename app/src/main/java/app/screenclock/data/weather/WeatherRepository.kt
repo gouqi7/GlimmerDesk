@@ -12,6 +12,7 @@ import app.screenclock.data.settings.clockSettingsStore
 import app.screenclock.domain.weather.SavedCity
 import app.screenclock.domain.weather.WeatherCache
 import app.screenclock.domain.weather.WeatherPreferences
+import app.screenclock.domain.weather.normalizeCaiyunToken
 import app.screenclock.domain.weather.savedCityOrNull
 import app.screenclock.domain.weather.weatherCacheOrNull
 import java.io.IOException
@@ -30,6 +31,7 @@ private val CodeKey = intPreferencesKey("weather_code")
 private val HighKey = intPreferencesKey("weather_high_c")
 private val LowKey = intPreferencesKey("weather_low_c")
 private val FetchedKey = longPreferencesKey("weather_fetched_at")
+private val CaiyunTokenKey = stringPreferencesKey("weather_caiyun_token")
 
 class WeatherRepository(private val context: Context) : WeatherStore {
     override val weather: Flow<WeatherPreferences> = context.clockSettingsStore.data
@@ -77,6 +79,13 @@ class WeatherRepository(private val context: Context) : WeatherStore {
             prefs[FetchedKey] = cache.fetchedAtEpochMillis
         }
     }
+
+    /** Null clears it. Stored text is already normalized by the caller and re-checked on read. */
+    override suspend fun setCaiyunToken(token: String?) {
+        context.clockSettingsStore.edit { prefs ->
+            if (token == null) prefs.remove(CaiyunTokenKey) else prefs[CaiyunTokenKey] = token
+        }
+    }
 }
 
 private fun Preferences.toWeatherPreferences(): WeatherPreferences {
@@ -91,5 +100,6 @@ private fun Preferences.toWeatherPreferences(): WeatherPreferences {
             lowC = this[LowKey],
             fetchedAtEpochMillis = this[FetchedKey],
         ),
+        caiyunToken = normalizeCaiyunToken(this[CaiyunTokenKey]),
     )
 }

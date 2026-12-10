@@ -1,9 +1,19 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Optional local signing config (ignored by git) so every release/update keeps the same certificate
+// and overwrites in place while preserving user DataStore and occasions configs on older devices.
+val localKeystoreProps = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { file ->
+    Properties().apply { FileInputStream(file).use(::load) }
+}
+
 android {
+    // Keep Kotlin package namespace stable while giving the new app its own permanent applicationId.
     namespace = "app.screenclock"
     compileSdk {
         // API 37 ships as platforms/android-37.0. release(37) resolves that base platform.
@@ -11,26 +21,37 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.screenclock"
+        applicationId = "app.glimmerdesk"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.7.0"
+        // Always increment versionCode on every update; never change applicationId or signing key
+        // once deployed so older devices upgrade in place and reuse saved preferences.
+        versionCode = 1
+        versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // The long-lived release key stays outside git; CI reconstructs it from Actions Secrets.
-    // Local debug builds and unit tests do not require signing credentials.
-    val releaseSigning = System.getenv("SC_RELEASE_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+    val releaseStorePath = System.getenv("GD_RELEASE_KEYSTORE")?.takeIf { it.isNotBlank() }
+        ?: localKeystoreProps?.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+    val releaseSigning = releaseStorePath?.let { path ->
         signingConfigs.create("release") {
             storeFile = file(path)
-            storePassword = requireNotNull(System.getenv("SC_RELEASE_STORE_PASSWORD"))
-            keyAlias = "screenclock-release"
-            keyPassword = requireNotNull(System.getenv("SC_RELEASE_KEY_PASSWORD"))
+            storePassword = requireNotNull(
+                System.getenv("GD_RELEASE_STORE_PASSWORD") ?: localKeystoreProps?.getProperty("storePassword"),
+            )
+            keyAlias = System.getenv("GD_RELEASE_KEY_ALIAS")
+                ?: localKeystoreProps?.getProperty("keyAlias")
+                ?: "glimmerdesk-release"
+            keyPassword = requireNotNull(
+                System.getenv("GD_RELEASE_KEY_PASSWORD") ?: localKeystoreProps?.getProperty("keyPassword"),
+            )
         }
     }
 
     buildTypes {
+        debug {
+            // Same applicationId as release: one unified app that upgrades in place.
+        }
         release {
             releaseSigning?.let { signingConfig = it }
             isMinifyEnabled = false
@@ -62,6 +83,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.window.size)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
     implementation(libs.lunar)
     testImplementation(libs.junit)
     androidTestImplementation(composeBom)

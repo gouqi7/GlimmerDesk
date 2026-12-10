@@ -16,41 +16,45 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.screenclock.domain.appearance.appearanceIsDark
 import app.screenclock.domain.bedside.keepScreenOn
 import app.screenclock.domain.bedside.nightDimActive
 import app.screenclock.domain.bedside.warmActive
+import app.screenclock.domain.focus.focusKeepsScreen
+import app.screenclock.domain.presence.presenceDimActive
 import app.screenclock.ui.ChromeBar
 import app.screenclock.ui.Cream
-import app.screenclock.ui.Info
-import app.screenclock.ui.UiAccentDeep
-import app.screenclock.domain.focus.focusKeepsScreen
-import app.screenclock.domain.appearance.appearanceIsDark
 import app.screenclock.ui.DarkUiPalette
+import app.screenclock.ui.Info
 import app.screenclock.ui.Ink
 import app.screenclock.ui.LightUiPalette
 import app.screenclock.ui.LocalUiPalette
-import app.screenclock.ui.Paper
 import app.screenclock.ui.NIGHT_DIM_BRIGHTNESS
+import app.screenclock.ui.Paper
+import app.screenclock.ui.UiAccentDeep
 import app.screenclock.ui.ceremony.CeremonyScreen
 import app.screenclock.ui.clock.AppDestination
-import app.screenclock.ui.clock.ClockShell
 import app.screenclock.ui.clock.ClockViewModel
+import app.screenclock.ui.clock.DeskShell
+import app.screenclock.ui.clock.ThemePickerPage
 import app.screenclock.ui.focus.FocusScreen
 import app.screenclock.ui.nightWarmTint
 import app.screenclock.ui.occasion.OccasionScreen
 import app.screenclock.ui.settings.SettingsPage
+
+private const val PRESENCE_ABSENT_BRIGHTNESS = 0.01f
 
 @Composable
 fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
@@ -59,8 +63,7 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
     val appearanceTone by viewModel.appearanceTone.collectAsStateWithLifecycle()
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
-    val weatherPanel by viewModel.weatherPanel.collectAsStateWithLifecycle()
-    val burnIn by viewModel.burnInPrefs.collectAsStateWithLifecycle()
+    val presence by viewModel.presence.collectAsStateWithLifecycle()
     val bedside by viewModel.bedside.collectAsStateWithLifecycle()
     val minuteOfDay by viewModel.minuteOfDay.collectAsStateWithLifecycle()
     val plugged by viewModel.plugged.collectAsStateWithLifecycle()
@@ -117,6 +120,11 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
         bedside.startHour,
         bedside.endHour,
     )
+    val presenceDimOn = destination == AppDestination.Clock && presenceDimActive(
+        sensingEnabled = clock?.frontCameraEnabled == true,
+        autoDimEnabled = clock?.presenceAutoDim != false,
+        state = presence.state,
+    )
     val warmOn = warmActive(nightOn, bedside.warmEnabled)
     val screenOn = keepScreenOn(
         focusHolding = destination == AppDestination.Focus && focusKeepsScreen(focus.session),
@@ -124,18 +132,18 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
         plugged = plugged,
     )
     val resumeGeneration = resumeTick.intValue
-    DisposableEffect(activity, nightOn, resumeGeneration) {
+    val targetBrightness = when {
+        presenceDimOn -> PRESENCE_ABSENT_BRIGHTNESS
+        nightOn -> NIGHT_DIM_BRIGHTNESS
+        else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
+    DisposableEffect(activity, targetBrightness, resumeGeneration) {
         val window = activity?.window
         if (window != null) {
             val params = window.attributes
-            params.screenBrightness = if (nightOn) {
-                NIGHT_DIM_BRIGHTNESS
-            } else {
-                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            }
+            params.screenBrightness = targetBrightness
             window.attributes = params
         }
-        // The next effect writes the brightness. Clearing here would flash on resume.
         onDispose { }
     }
     DisposableEffect(activity, screenOn) {
@@ -149,8 +157,6 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
         }
         onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    // Bars are hidden, but a swipe reveals them briefly: icons must read on the page behind.
-    // The clock face keeps its own dark colours, so it always wants light bar icons.
     val darkPages = appearanceIsDark(appearanceTone, systemDark)
     val lightPage = !darkPages && focus.known && destination != AppDestination.Clock
     val barView = LocalView.current
@@ -200,7 +206,8 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
                             .background(Ink),
                     )
                 } else when (destination) {
-                    AppDestination.Clock -> ClockShell(viewModel)
+                    AppDestination.Clock -> DeskShell(viewModel)
+                    AppDestination.Themes -> ThemePickerPage(viewModel)
                     AppDestination.Focus -> FocusScreen(viewModel)
                     AppDestination.Occasions -> OccasionScreen(viewModel)
                     AppDestination.Ceremony -> CeremonyScreen(viewModel)

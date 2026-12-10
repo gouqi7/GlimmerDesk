@@ -4,17 +4,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Android tints this silhouette for themed icons. No opaque background. -->
+    <!-- Android tints this silhouette for Material You themed icons. -->
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M33,23H75C82.18,23 88,28.82 88,36V72C88,79.18 82.18,85 75,85H33C25.82,85 20,79.18 20,72V36C20,28.82 25.82,23 33,23Z M33,26C27.48,26 23,30.48 23,36V72C23,77.52 27.48,82 33,82H75C80.52,82 85,77.52 85,72V36C85,30.48 80.52,26 75,26Z" />
+        android:pathData="M29,31H79C82.87,31 86,34.13 86,38V70C86,73.87 82.87,77 79,77H29C25.13,77 22,73.87 22,70V38C22,34.13 25.13,31 29,31Z M29,34C26.79,34 25,35.79 25,38V70C25,72.21 26.79,74 29,74H79C81.21,74 83,72.21 83,70V38C83,35.79 81.21,34 79,34Z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M31,44L38,37H45V70H49V75H30V70H38V46L34,50Z" />
+        android:pathData="M24,53H84V55.2H24Z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M65,37C72.18,37 77,41.1 77,47.2C77,50.8 75.2,53.4 72.1,55C76.15,56.75 78,59.65 78,64.1C78,71.2 72.5,75 65,75C57.5,75 52,71.2 52,64.1C52,59.65 53.85,56.75 57.9,55C54.8,53.4 53,50.8 53,47.2C53,41.1 57.82,37 65,37Z M65,42C61.4,42 59.5,44.1 59.5,47.1C59.5,50.05 61.4,52 65,52C68.6,52 70.5,50.05 70.5,47.1C70.5,44.1 68.6,42 65,42Z M65,58C60.95,58 58.6,60.25 58.6,63.9C58.6,67.65 60.95,69.9 65,69.9C69.05,69.9 71.4,67.65 71.4,63.9C71.4,60.25 69.05,58 65,58Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M20,54H88V56H20Z" />
+        android:pathData="M35.5,43.5H46.5C48.16,43.5 49.5,44.84 49.5,46.5C49.5,48.16 48.16,49.5 46.5,49.5H35.5C33.84,49.5 32.5,48.16 32.5,46.5C32.5,44.84 33.84,43.5 35.5,43.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61.5,43.5H72.5C74.16,43.5 75.5,44.84 75.5,46.5C75.5,48.16 74.16,49.5 72.5,49.5H61.5C59.84,49.5 58.5,48.16 58.5,46.5C58.5,44.84 59.84,43.5 61.5,43.5Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M78,36.2L79.1,39.0L81.9,40.1L79.1,41.2L78,44.0L76.9,41.2L74.1,40.1L76.9,39.0Z" />
 </vector>

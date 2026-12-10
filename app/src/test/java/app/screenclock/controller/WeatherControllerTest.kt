@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +38,10 @@ private class FakeWeatherStore : WeatherStore {
 
     override suspend fun saveCache(cache: WeatherCache) {
         state.value = state.value.copy(cache = cache)
+    }
+
+    override suspend fun setCaiyunToken(token: String?) {
+        state.value = state.value.copy(caiyunToken = token)
     }
 }
 
@@ -76,10 +81,14 @@ class WeatherControllerTest {
         locator: FakeLocator = FakeLocator(),
         time: FakeClockTime = FakeClockTime(),
         foreground: Boolean = true,
+        caiyunSource: (String) -> WeatherSource = { FakeWeatherSource() },
     ): WeatherController {
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        return WeatherController(scope, store, source, locator, time, io = Dispatchers.Unconfined)
-            .also { if (foreground) it.setForeground(true) }
+        return WeatherController(
+            scope, store, source, locator, time,
+            io = Dispatchers.Unconfined,
+            caiyunSource = caiyunSource,
+        ).also { if (foreground) it.setForeground(true) }
     }
 
     private val hangzhou = SavedCity("杭州 · 浙江", 30.27, 120.15)
@@ -208,5 +217,33 @@ class WeatherControllerTest {
         assertEquals(1, source.forecasts.size)
         controller.notifyForeground()
         assertEquals(2, source.forecasts.size)
+    }
+
+    @Test
+    fun aSavedTokenRoutesTheForecastToCaiyunAndBack() {
+        val store = FakeWeatherStore()
+        store.state.value = WeatherPreferences(enabled = true, city = hangzhou)
+        val source = FakeWeatherSource()
+        val caiyun = FakeWeatherSource()
+        val controller = controller(store, source = source, caiyunSource = { caiyun })
+        assertEquals(1, source.forecasts.size) // the initial fetch still uses Open-Meteo
+        assertEquals(0, caiyun.forecasts.size)
+        controller.setCaiyunToken("  TAkhjf8d1nlSlspN  ")
+        assertEquals("TAkhjf8d1nlSlspN", store.state.value.caiyunToken)
+        assertEquals(1, caiyun.forecasts.size)
+        assertEquals(1, source.forecasts.size)
+        controller.setCaiyunToken("") // clearing drops the token and falls back
+        assertNull(store.state.value.caiyunToken)
+        assertEquals(2, source.forecasts.size)
+        assertEquals(1, caiyun.forecasts.size)
+    }
+
+    @Test
+    fun anInvalidTokenNeverReachesTheStore() {
+        val store = FakeWeatherStore()
+        store.state.value = WeatherPreferences(enabled = true, city = hangzhou)
+        val controller = controller(store)
+        controller.setCaiyunToken("bad/token!")
+        assertNull(store.state.value.caiyunToken)
     }
 }

@@ -1,0 +1,116 @@
+package app.screenclock.data.desk
+
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.screenclock.domain.desk.DeskBackgroundId
+import app.screenclock.domain.desk.DeskConfig
+import app.screenclock.domain.desk.DeskPosition
+import app.screenclock.domain.desk.DeskUserLayout
+import app.screenclock.domain.desk.DeskWidgetId
+import app.screenclock.domain.desk.DeskWidgetLayout
+import app.screenclock.domain.desk.WeatherWidgetStyle
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DeskRepositoryTest {
+    private val versionKey = intPreferencesKey("desk_version")
+    private val backgroundKey = stringPreferencesKey("desk_background")
+    private val widgetsKey = stringPreferencesKey("desk_widgets")
+    private val themeKey = stringPreferencesKey("theme")
+    private val legacyPortraitX = floatPreferencesKey("portrait_clock_x")
+    private val legacyPortraitY = floatPreferencesKey("portrait_clock_y")
+    private val legacyLandscapeX = floatPreferencesKey("portrait_clock_landscape_x")
+    private val legacyLandscapeY = floatPreferencesKey("portrait_clock_landscape_y")
+    private val clockPortraitX = floatPreferencesKey("desk_clock_portrait_x")
+    private val clockPortraitY = floatPreferencesKey("desk_clock_portrait_y")
+    private val clockLandscapeX = floatPreferencesKey("desk_clock_landscape_x")
+    private val weatherPortraitX = floatPreferencesKey("desk_weather_portrait_x")
+    private val petPortraitX = floatPreferencesKey("desk_pet_portrait_x")
+    private val voiceLandscapeY = floatPreferencesKey("desk_voice_landscape_y")
+
+    @Test
+    fun emptyPreferencesGiveTheDefaultDynamicDesk() {
+        val desk = mutablePreferencesOf().toDeskConfig()
+        assertEquals(DeskConfig(), desk)
+        assertEquals(DeskBackgroundId.Portrait, desk.background)
+    }
+
+    @Test
+    fun legacyPortraitThemeBecomesTheBackgroundAndKeepsItsOffset() {
+        val prefs = mutablePreferencesOf(
+            themeKey to "Portrait",
+            legacyPortraitX to 0.3f,
+            legacyPortraitY to 0.8f,
+            legacyLandscapeX to 0.7f,
+            legacyLandscapeY to 0.2f,
+        )
+        val desk = prefs.toDeskConfig()
+        assertEquals(DeskBackgroundId.Portrait, desk.background)
+        assertEquals(DeskPosition.of(0.3f, 0.8f), desk.layoutOf(DeskWidgetId.Clock, landscape = false).position)
+        assertEquals(DeskPosition.of(0.7f, 0.2f), desk.layoutOf(DeskWidgetId.Clock, landscape = true).position)
+    }
+
+    @Test
+    fun storedLayoutRoundTripsActiveAndReservedSlots() {
+        val prefs = mutablePreferencesOf()
+        val desk = DeskConfig(
+            background = DeskBackgroundId.Tunnel,
+            widgetOrder = listOf(DeskWidgetId.Clock, DeskWidgetId.Weather, DeskWidgetId.Pet, DeskWidgetId.Voice),
+            weatherStyle = WeatherWidgetStyle.Card,
+            layout = DeskUserLayout(
+                portrait = mapOf(
+                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.2f, 0.4f), zIndex = 0),
+                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.6f, 0.9f), zIndex = 1),
+                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.15f, 0.65f), zIndex = 2),
+                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.82f, 0.88f), zIndex = 5),
+                ),
+                landscape = mapOf(
+                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.7f, 0.3f), zIndex = 1),
+                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.5f, 0.1f), zIndex = 0),
+                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.18f, 0.55f), zIndex = 2),
+                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.84f, 0.77f), zIndex = 5),
+                ),
+            ),
+        )
+        prefs.writeDesk(desk)
+        assertEquals(desk, prefs.toDeskConfig())
+        assertEquals(2, prefs[versionKey])
+        assertEquals(0.2f, prefs[clockPortraitX])
+        assertEquals(0.7f, prefs[clockLandscapeX])
+        assertEquals(0.6f, prefs[weatherPortraitX])
+        assertEquals(0.15f, prefs[petPortraitX])
+        assertEquals(0.77f, prefs[voiceLandscapeY])
+    }
+
+    @Test
+    fun storedBackgroundWinsOverTheLegacyThemeOnceTheDeskExists() {
+        val prefs = mutablePreferencesOf(
+            themeKey to "Portrait",
+            versionKey to 1,
+            backgroundKey to "Ink",
+            widgetsKey to "clock",
+            clockPortraitX to 0.4f,
+            clockPortraitY to 0.5f,
+        )
+        val desk = prefs.toDeskConfig()
+        assertEquals(DeskBackgroundId.Ink, desk.background)
+        assertEquals(DeskPosition.of(0.4f, 0.5f), desk.layoutOf(DeskWidgetId.Clock, landscape = false).position)
+    }
+
+    @Test
+    fun reservedKeysArePreservedWhileUnknownKeysAreDropped() {
+        val prefs = mutablePreferencesOf(
+            versionKey to 2,
+            widgetsKey to "pet,weather,ai_balance,unknown",
+        )
+        assertEquals(
+            listOf(DeskWidgetId.Pet, DeskWidgetId.Weather, DeskWidgetId.AiBalance),
+            prefs.toDeskConfig().widgetOrder,
+        )
+
+        val blank = mutablePreferencesOf(versionKey to 2)
+        assertEquals(listOf(DeskWidgetId.Clock), blank.toDeskConfig().widgetOrder)
+    }
+}

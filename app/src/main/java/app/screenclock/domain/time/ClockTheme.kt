@@ -1,6 +1,8 @@
 package app.screenclock.domain.time
 
-/** Which clock drawing is on the home screen. Separate from [ColorwayId]. */
+import app.screenclock.domain.presence.PresenceTimeout
+
+/** Which clock widget face is drawn inside the desk clock card. Separate from [ColorwayId]. */
 enum class ClockThemeId {
     /** Two flap cards, the two-stage fold. */
     Flip,
@@ -18,26 +20,19 @@ enum class ClockThemeId {
     Neon,
     /** Hairline digits on pure black. */
     Minimal,
-    /** Two cartoon sweethearts under a cherry tree. */
-    Couple,
-    /** A sunny house on a meadow, no people. */
-    Family,
-    /** SpongeBob and Patrick in the sea. */
-    SpongePat,
-    /** Mr. Krabs and Plankton with their coins. */
-    Krabs,
-    /** The residents of Bikini Bottom in a row. */
-    Bikini,
     ;
 
+    val supportsColorway: Boolean get() = this == Flip
+
     companion object {
+        /** Unknown or retired legacy theme names fall back cleanly to [Flip]. */
         fun fromStored(value: String?): ClockThemeId {
             return entries.firstOrNull { it.name == value } ?: Flip
         }
     }
 }
 
-/** Six reference designs first; the tube, the sweetheart theme, minimal and three Bikini Bottom themes follow as extras. */
+/** Clock widget styles shown in the picker, keeping mechanical flip first. */
 val showcasedThemes: List<ClockThemeId> = listOf(
     ClockThemeId.Flip,
     ClockThemeId.Digital,
@@ -46,16 +41,8 @@ val showcasedThemes: List<ClockThemeId> = listOf(
     ClockThemeId.Fluid,
     ClockThemeId.Neon,
     ClockThemeId.Tube,
-    ClockThemeId.Couple,
-    ClockThemeId.Family,
-    ClockThemeId.SpongePat,
-    ClockThemeId.Krabs,
-    ClockThemeId.Bikini,
     ClockThemeId.Minimal,
 )
-
-fun nextShowcaseTheme(current: ClockThemeId): ClockThemeId =
-    showcasedThemes[(showcasedThemes.indexOf(current) + 1) % showcasedThemes.size]
 
 /** Flip finish. A new finish is colours only; the fold itself never changes. */
 enum class ColorwayId {
@@ -85,4 +72,9 @@ data class ClockPreferences(
     val colorway: ColorwayId = ColorwayId.InkBlack,
     val datePosition: DatePosition = DatePosition.Above,
     val digitSize: DigitSize = DigitSize.Regular,
+    val flipSoundEnabled: Boolean = false,
+    val flipSoundLevel: FlipSoundLevel = FlipSoundLevel.Medium,
+    val frontCameraEnabled: Boolean = false,
+    val presenceAutoDim: Boolean = true,
+    val presenceTimeout: PresenceTimeout = PresenceTimeout.Min1,
 )

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ScreenClock"
+rootProject.name = "GlimmerDesk"
 include(":app")

@@ -30,8 +30,10 @@ import app.screenclock.controller.OccasionDraftStatus
 import app.screenclock.controller.SystemClockTime
 import app.screenclock.controller.WeatherController
 import app.screenclock.controller.WeatherPanel
+import app.screenclock.controller.launchPersisting
 import app.screenclock.data.bedside.BedsideRepository
 import app.screenclock.data.burnin.BurnInRepository
+import app.screenclock.data.desk.DeskRepository
 import app.screenclock.data.focus.FocusRepository
 import app.screenclock.data.occasion.OccasionRepository
 import app.screenclock.data.occasion.SixTailCalendar
@@ -47,33 +49,37 @@ import app.screenclock.domain.bedside.BedsidePreferences
 import app.screenclock.domain.burnin.BurnInClock
 import app.screenclock.domain.burnin.BurnInPreferences
 import app.screenclock.domain.burnin.ScreensaverTheme
+import app.screenclock.domain.desk.DeskConfig
 import app.screenclock.domain.focus.FocusMode
 import app.screenclock.domain.occasion.CeremonyFace
 import app.screenclock.domain.occasion.CeremonyLook
 import app.screenclock.domain.occasion.CeremonyStyle
 import app.screenclock.domain.occasion.OccasionDraft
 import app.screenclock.domain.occasion.OccasionRow
+import app.screenclock.domain.presence.PresenceSnapshot
+import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
 import app.screenclock.domain.time.DigitSize
+import app.screenclock.domain.time.FlipSoundLevel
 import app.screenclock.domain.time.HourMode
-import app.screenclock.domain.time.nextShowcaseTheme
 import app.screenclock.domain.weather.CityCandidate
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import app.screenclock.controller.launchPersisting
 
 enum class AppDestination {
     Clock,
+    Themes,
     Settings,
     Focus,
     Occasions,
@@ -81,29 +87,35 @@ enum class AppDestination {
 }
 
 /**
- * The app shell. It owns navigation and the Android glue (system hour format, battery,
- * wall clock broadcasts) and delegates every feature to one controller:
- * [ClockFaceController], [WeatherController], [OccasionController], [FocusController]
- * and [BurnInController].
+ * The GlimmerDesk app shell. Owns navigation, Android glue, desk layout, presence snapshot,
+ * and delegates feature domains to dedicated controllers.
  */
 class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val time: ClockTime = SystemClockTime
     private val settingsRepository = SettingsRepository(application)
+    private val deskRepository = DeskRepository(application)
     private val introHintStore = IntroHintRepository(application)
     private val ceremonyLookStore = CeremonyLookRepository(application)
     private val appearanceStore = AppearanceRepository(application)
 
+    private val weatherStore = WeatherRepository(application)
     private val weatherController = WeatherController(
         scope = viewModelScope,
-        store = WeatherRepository(application),
+        store = weatherStore,
         source = OpenMeteoClient(),
         locator = AndroidCoarseLocator(application),
         time = time,
     )
+
+    /** The saved Caiyun token; the settings field keeps its value across visits. */
+    val caiyunToken: StateFlow<String?> = weatherStore.weather
+        .map { it.caiyunToken }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val faceController = ClockFaceController(
         scope = viewModelScope,
         settings = settingsRepository,
-        weather = WeatherRepository(application),
+        weather = weatherStore,
         time = time,
         systemIs24HourNow = { DateFormat.is24HourFormat(application) },
         onMinute = { weatherController.refreshIfNeeded() },
@@ -141,9 +153,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     val wallClockGeneration: StateFlow<Int> = wallClockGenerationState.asStateFlow()
 
     private var occasionsFromSettings = false
-    private var pendingThemeSelection: ClockThemeId? = null
 
     val clock: StateFlow<ClockUiState?> = faceController.clock
+    internal val displayedMinute = faceController.minute
     val minuteOfDay: StateFlow<Int> = faceController.minuteOfDay
     val weatherPanel: StateFlow<WeatherPanel> = weatherController.panel
     val burnInPrefs: StateFlow<BurnInPreferences> = burnInController.burnInPrefs
@@ -173,9 +185,33 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     fun setAppearanceTone(tone: AppearanceTone) {
         viewModelScope.launchPersisting { appearanceStore.setTone(tone) }
     }
+
     val occasionLine: StateFlow<String?> = occasionController.occasionLine
     val leapMonths: StateFlow<Set<Int>> = occasionController.leapMonths
     val pinnedOccasionId: StateFlow<String?> = occasionController.pinnedOccasionId
+
+    /** The modular desk layout; editing writes a whole draft at once. */
+    val desk: StateFlow<DeskConfig> = deskRepository.desk
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DeskConfig())
+
+    private val presenceState = MutableStateFlow(PresenceSnapshot())
+    /** Latest local presence sensing snapshot shared across dimming and future companion widgets. */
+    val presence: StateFlow<PresenceSnapshot> = presenceState.asStateFlow()
+
+    private val presenceWakeState = MutableStateFlow(0)
+    internal val presenceWakeGeneration: StateFlow<Int> = presenceWakeState.asStateFlow()
+
+    fun onPresenceSnapshot(snapshot: PresenceSnapshot) {
+        presenceState.value = snapshot
+    }
+
+    fun onUserPresenceWake() {
+        presenceWakeState.value = presenceWakeState.value + 1
+    }
+
+    fun saveDesk(config: DeskConfig) {
+        viewModelScope.launchPersisting { deskRepository.saveDesk(config) }
+    }
 
     init {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -192,14 +228,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
             application.contentResolver.unregisterContentObserver(observer)
         }
         watchBattery(application)
-        // Forecast refresh waits until the Activity is started and visible.
         viewModelScope.launch {
-            faceController.clock.collect { shown ->
-                if (shown != null && shown.theme == pendingThemeSelection) pendingThemeSelection = null
-            }
-        }
-        viewModelScope.launch {
-            // First launch: nothing on the face says the buttons exist, so show them once.
             if (introHintStore.seen.first()) return@launch
             faceController.clock.first { it != null }
             if (destinationState.value != AppDestination.Clock) return@launch
@@ -252,16 +281,11 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         return intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
     }
 
-    /**
-     * A press on the clock. Returns true when the press ends a running screensaver,
-     * so that same tap should not also open the control layer.
-     */
-    fun onBurnInContact(): Boolean = burnInController.onContact()
+    fun onBurnInContact(): Boolean {
+        onUserPresenceWake()
+        return burnInController.onContact()
+    }
 
-    /**
-     * The idle time before the buttons hide. Switch and TalkBack users get the system's
-     * recommended time when it is longer than ours, because they cannot reach buttons in 8 s.
-     */
     private fun chromeHideAfterMillis(): Long {
         val app = getApplication<Application>()
         val base = ChromeState.HIDE_AFTER_MILLIS
@@ -275,10 +299,10 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onBlankTap(nowEpochMillis: Long) {
+        onUserPresenceWake()
         chromeState.value = chromeState.value.onBlankTap(nowEpochMillis, chromeHideAfterMillis())
     }
 
-    /** TalkBack activates the clock without a pointer press. */
     fun onClockActivate(nowEpochMillis: Long) {
         val dismiss = onBurnInContact()
         if (!dismiss) onBlankTap(nowEpochMillis)
@@ -289,8 +313,25 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onChromeInteraction(nowEpochMillis: Long) {
+        onUserPresenceWake()
         burnInController.onContact()
         chromeState.value = chromeState.value.onInteraction(nowEpochMillis, chromeHideAfterMillis())
+    }
+
+    fun openThemes() {
+        burnInController.onContact()
+        burnInController.setPagePaused(true)
+        chromeState.value = ChromeState()
+        destinationState.value = AppDestination.Themes
+    }
+
+    fun closeThemes() = leaveBlockingPage()
+
+    fun applyClockTheme(theme: ClockThemeId) {
+        val source = destinationState.value
+        viewModelScope.launch {
+            if (saveTheme(theme) && destinationState.value == source) closeThemes()
+        }
     }
 
     fun openSettings() {
@@ -311,7 +352,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         destinationState.value = AppDestination.Focus
     }
 
-    /** Back to the clock. A running timer keeps counting; the page shows it again on return. */
     fun closeFocus() {
         leaveBlockingPage()
     }
@@ -344,7 +384,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     private val ceremonyStepState = MutableStateFlow(0)
 
-    /** Changes every time a run moves on, so the countdown page redraws. */
     val ceremonyStep: StateFlow<Int> = ceremonyStepState
 
     fun openCeremony(id: String, fromList: Boolean) {
@@ -354,7 +393,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         destinationState.value = AppDestination.Ceremony
     }
 
-    /** Plays every countdown in turn, nearest date first. */
     fun openCeremonySequence(fromList: Boolean) {
         if (!occasionController.openCeremonySequence(fromList)) return
         ceremonyStepState.value++
@@ -417,17 +455,14 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setChargeKeepAwake(enabled: Boolean) = burnInController.setChargeKeepAwake(enabled)
 
-    /** System clock changed, or the app returned to the front. Ceremony waits start over. */
     fun onTimeChanged() {
         faceController.notifyTimeChanged()
         focusController.refresh()
         wallClockGenerationState.value = wallClockGenerationState.value + 1
     }
 
-    /** Network refresh is permitted only while the Activity is visible. */
     fun setWeatherForeground(visible: Boolean) = weatherController.setForeground(visible)
 
-    /** App returned to the foreground; reconcile timers and retry stale weather. */
     fun onForeground() {
         onTimeChanged()
         weatherController.notifyForeground()
@@ -458,14 +493,16 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTheme(theme: ClockThemeId) {
-        pendingThemeSelection = theme
-        viewModelScope.launch {
-            try {
-                settingsRepository.setTheme(theme)
-            } catch (_: IOException) {
-                if (pendingThemeSelection == theme) pendingThemeSelection = null
-            }
-        }
+        viewModelScope.launch { saveTheme(theme) }
+    }
+
+    private suspend fun saveTheme(theme: ClockThemeId): Boolean = try {
+        settingsRepository.setTheme(theme)
+        true
+    } catch (_: IOException) {
+        val app = getApplication<Application>()
+        Toast.makeText(app, app.getString(R.string.theme_save_failed), Toast.LENGTH_SHORT).show()
+        false
     }
 
     fun setColorway(colorway: ColorwayId) {
@@ -480,33 +517,46 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launchPersisting { settingsRepository.setDigitSize(size) }
     }
 
-    /** Cycles through existing themes without leaving the full-screen clock. */
-    fun cycleTheme() {
-        val current = pendingThemeSelection ?: clock.value?.theme ?: ClockThemeId.Flip
-        setTheme(nextShowcaseTheme(current))
+    fun setFlipSoundEnabled(enabled: Boolean) {
+        viewModelScope.launchPersisting { settingsRepository.setFlipSoundEnabled(enabled) }
+    }
+
+    fun setFlipSoundLevel(level: FlipSoundLevel) {
+        viewModelScope.launchPersisting { settingsRepository.setFlipSoundLevel(level) }
+    }
+
+    fun setFrontCameraEnabled(enabled: Boolean) {
+        viewModelScope.launchPersisting { settingsRepository.setFrontCameraEnabled(enabled) }
+    }
+
+    fun setPresenceAutoDim(enabled: Boolean) {
+        viewModelScope.launchPersisting { settingsRepository.setPresenceAutoDim(enabled) }
+    }
+
+    fun setPresenceTimeout(timeout: PresenceTimeout) {
+        viewModelScope.launchPersisting { settingsRepository.setPresenceTimeout(timeout) }
     }
 
     fun setWeatherEnabled(enabled: Boolean) = weatherController.setEnabled(enabled)
 
-    /** Turning this off keeps the saved city. Turning it on goes through [useCurrentLocation]. */
     fun setUseLocation(enabled: Boolean) = weatherController.setUseLocation(enabled)
 
     fun onLocationDenied() = weatherController.onLocationDenied()
 
     fun useCurrentLocation(hereLabel: String) = weatherController.useCurrentLocation(hereLabel)
 
+    fun setCaiyunToken(raw: String) = weatherController.setCaiyunToken(raw)
+
     fun searchCity(raw: String) = weatherController.searchCity(raw)
 
     fun selectCity(city: CityCandidate) = weatherController.selectCity(city)
 
-    /** Back to the clock. The burn-in hold follows the screen that is now showing. */
     private fun leaveBlockingPage() {
         destinationState.value = AppDestination.Clock
         burnInController.setPagePaused(false)
     }
 
     private companion object {
-        /** The first-launch hint stays up longer than the normal idle hide. */
         const val INTRO_HINT_MILLIS: Long = 7_000L
     }
 }

@@ -336,7 +336,7 @@ internal fun entrySummary(page: SettingsPage, ui: SettingsUi): String {
 @Composable
 internal fun summaryInput(ui: SettingsUi): SettingsSummaryInput = SettingsSummaryInput(
     themeName = stringResource(themeLabel(ui.theme)),
-    showsColorway = ui.theme == app.screenclock.domain.time.ClockThemeId.Flip,
+    showsColorway = ui.theme.supportsColorway,
     colorwayName = stringResource(
         when (ui.colorway) {
             app.screenclock.domain.time.ColorwayId.InkBlack -> R.string.colorway_ink
@@ -389,6 +389,8 @@ internal fun buildSettingsIndex(ui: SettingsUi): List<SettingsHit> = settingsInd
         stringResource(R.string.show_lunar),
         stringResource(R.string.show_holiday),
     ),
+    flipSoundTitle = stringResource(R.string.flip_sound),
+    frontCameraTitle = stringResource(R.string.front_camera),
     datePositionTitle = stringResource(R.string.date_position),
     digitSizeTitle = stringResource(R.string.digit_size),
     weatherTitle = stringResource(R.string.show_weather),
@@ -409,8 +411,7 @@ internal fun buildSettingsIndex(ui: SettingsUi): List<SettingsHit> = settingsInd
     autoPlayDwellTitle = stringResource(R.string.auto_play_dwell),
     updateTitle = stringResource(R.string.update_check),
     aboutTitles = listOf(
-        stringResource(R.string.about_github),
-        stringResource(R.string.about_author_name),
+        stringResource(R.string.about_upgrade_note_title),
         stringResource(R.string.about_license_title),
         stringResource(R.string.about_third_party),
     ),

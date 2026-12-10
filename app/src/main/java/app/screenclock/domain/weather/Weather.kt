@@ -20,7 +20,8 @@ data class CityCandidate(
 
 /**
  * Last forecast kept on the device.
- * [code] is the WMO code, or null when the response had no code.
+ * [code] is the WMO code, or one of the app-private codes [CAIYUN_CODE_BASE]+
+ * used for phenomena the WMO table does not name (haze, dust, storm…).
  * High and low are both present or both absent.
  */
 data class WeatherCache(
@@ -36,6 +37,8 @@ data class WeatherPreferences(
     val useLocation: Boolean = false,
     val city: SavedCity? = null,
     val cache: WeatherCache? = null,
+    /** Caiyun API token. A non-null value switches the forecast source from Open-Meteo. */
+    val caiyunToken: String? = null,
 )
 
 const val WEATHER_CACHE_TTL_MILLIS: Long = 30L * 60L * 1000L
@@ -44,7 +47,42 @@ const val WEATHER_CACHE_TTL_MILLIS: Long = 30L * 60L * 1000L
 const val WEATHER_DISPLAY_MAX_AGE_MILLIS: Long = 6L * 60L * 60L * 1000L
 const val CITY_QUERY_MAX: Int = 40
 
-/** Short Chinese for a WMO code. Unknown and null codes have no phenomenon word. */
+/** App-private codes above this base cover phenomena without a WMO code. */
+private const val CAIYUN_CODE_BASE = 500
+private const val CODE_HAZE = CAIYUN_CODE_BASE
+private const val CODE_DUST = CAIYUN_CODE_BASE + 1
+private const val CODE_SAND = CAIYUN_CODE_BASE + 2
+private const val CODE_WIND = CAIYUN_CODE_BASE + 3
+private const val CODE_STORM_RAIN = CAIYUN_CODE_BASE + 4
+private const val CODE_STORM_SNOW = CAIYUN_CODE_BASE + 5
+
+/**
+ * One Caiyun `skycon` value as a code [weatherPhrase] understands.
+ * WMO codes are reused where a close meaning exists; the rest are private codes.
+ */
+fun caiyunSkyconCode(skycon: String?): Int? = when (skycon?.trim()?.uppercase()) {
+    "CLEAR_DAY", "CLEAR_NIGHT" -> 0
+    "PARTLY_CLOUDY_DAY", "PARTLY_CLOUDY_NIGHT" -> 2
+    "CLOUDY" -> 3
+    "FOG" -> 45
+    "LIGHT_RAIN" -> 61
+    "MODERATE_RAIN" -> 63
+    "HEAVY_RAIN" -> 65
+    "RAIN" -> 63
+    "STORM_RAIN" -> CODE_STORM_RAIN
+    "LIGHT_SNOW" -> 71
+    "MODERATE_SNOW" -> 73
+    "HEAVY_SNOW" -> 75
+    "SNOW" -> 73
+    "STORM_SNOW" -> CODE_STORM_SNOW
+    "LIGHT_HAZE", "MODERATE_HAZE", "HEAVY_HAZE" -> CODE_HAZE
+    "DUST" -> CODE_DUST
+    "SAND" -> CODE_SAND
+    "WIND" -> CODE_WIND
+    else -> null
+}
+
+/** Short Chinese for a code. Unknown and null codes have no phenomenon word. */
 fun weatherPhrase(code: Int?): String? = when (code) {
     0, 1 -> "晴"
     2 -> "多云"
@@ -56,8 +94,20 @@ fun weatherPhrase(code: Int?): String? = when (code) {
     80, 81, 82 -> "阵雨"
     85, 86 -> "阵雪"
     95, 96, 99 -> "雷暴"
+    CODE_HAZE -> "霾"
+    CODE_DUST -> "浮尘"
+    CODE_SAND -> "沙尘"
+    CODE_WIND -> "大风"
+    CODE_STORM_RAIN -> "暴雨"
+    CODE_STORM_SNOW -> "暴雪"
     else -> null
 }
+
+private val CaiyunTokenPattern = Regex("[A-Za-z0-9_-]{8,64}")
+
+/** Trimmed token, kept only when it is plain ASCII path text; anything else is no token. */
+fun normalizeCaiyunToken(raw: String?): String? =
+    raw?.trim()?.takeIf { it.matches(CaiyunTokenPattern) }
 
 /** Nearest integer Celsius. Non-finite values are not a temperature. */
 /** Nearest integer Celsius. Non-finite and absurd values are not a temperature. */

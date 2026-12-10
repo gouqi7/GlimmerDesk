@@ -1,9 +1,10 @@
 package app.screenclock.controller
 
-import app.screenclock.data.settings.SettingsStore
 import app.screenclock.data.occasion.SixTailCalendar
 import app.screenclock.data.occasion.statutoryHolidayName
+import app.screenclock.data.settings.SettingsStore
 import app.screenclock.data.weather.WeatherStore
+import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.time.ClockPreferences
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
@@ -11,6 +12,7 @@ import app.screenclock.domain.time.DateParts
 import app.screenclock.domain.time.DatePosition
 import app.screenclock.domain.time.DigitSize
 import app.screenclock.domain.time.FaceTime
+import app.screenclock.domain.time.FlipSoundLevel
 import app.screenclock.domain.time.HourMode
 import app.screenclock.domain.time.displayMinute
 import app.screenclock.domain.time.formatDateLine
@@ -31,7 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What every theme draws: time, date, and the optional weather cache. */
+/** What every clock style draws: time, date, sensing flags, and the optional weather cache. */
 data class ClockUiState(
     val face: FaceTime,
     val dateLine: String?,
@@ -49,6 +51,11 @@ data class ClockUiState(
     val useLocation: Boolean = false,
     val cityLabel: String? = null,
     val weather: WeatherCache? = null,
+    val flipSoundEnabled: Boolean = false,
+    val flipSoundLevel: FlipSoundLevel = FlipSoundLevel.Medium,
+    val frontCameraEnabled: Boolean = false,
+    val presenceAutoDim: Boolean = true,
+    val presenceTimeout: PresenceTimeout = PresenceTimeout.Min1,
 )
 
 /**
@@ -71,7 +78,6 @@ class ClockFaceController(
     val minuteOfDay: StateFlow<Int> = minuteOfDayState.asStateFlow()
 
     private val systemIs24Hour = MutableStateFlow(systemIs24HourNow())
-    // Conflated, so a signal that lands between reading the time and waiting is not lost.
     private val refresh = Channel<Unit>(Channel.CONFLATED)
     private val clockState = MutableStateFlow<ClockUiState?>(null)
     val clock: StateFlow<ClockUiState?> = clockState.asStateFlow()
@@ -142,6 +148,11 @@ class ClockFaceController(
             colorway = prefs.colorway,
             datePosition = prefs.datePosition,
             digitSize = prefs.digitSize,
+            flipSoundEnabled = prefs.flipSoundEnabled,
+            flipSoundLevel = prefs.flipSoundLevel,
+            frontCameraEnabled = prefs.frontCameraEnabled,
+            presenceAutoDim = prefs.presenceAutoDim,
+            presenceTimeout = prefs.presenceTimeout,
             weatherEnabled = weatherPrefs.enabled,
             useLocation = weatherPrefs.useLocation,
             cityLabel = weatherPrefs.city?.label,

@@ -5,11 +5,13 @@ import app.screenclock.domain.appearance.AppearanceTone
 import app.screenclock.domain.burnin.ScreensaverTheme
 import app.screenclock.domain.occasion.CeremonyLook
 import app.screenclock.domain.occasion.CeremonyStyle
+import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
 import app.screenclock.domain.time.DigitSize
 import app.screenclock.domain.time.FaceTime
+import app.screenclock.domain.time.FlipSoundLevel
 import app.screenclock.domain.time.HourMode
 import app.screenclock.domain.weather.CityCandidate
 import app.screenclock.domain.weather.WeatherCache
@@ -31,11 +33,17 @@ internal data class SettingsUi(
     val showWeekday: Boolean = true,
     val showLunarDate: Boolean = true,
     val showHoliday: Boolean = true,
+    val flipSoundEnabled: Boolean = false,
+    val flipSoundLevel: FlipSoundLevel = FlipSoundLevel.Medium,
+    val frontCameraEnabled: Boolean = false,
+    val presenceAutoDim: Boolean = true,
+    val presenceTimeout: PresenceTimeout = PresenceTimeout.Min1,
     val weatherEnabled: Boolean = false,
     val useLocation: Boolean = false,
     val cityLabel: String? = null,
     val weather: WeatherCache? = null,
     val weatherPanel: WeatherPanel = WeatherPanel(),
+    val caiyunToken: String? = null,
     val burnInEnabled: Boolean = false,
     val burnInTheme: ScreensaverTheme = ScreensaverTheme.Drift,
     val burnInIdleMillis: Long = 0L,
@@ -63,12 +71,18 @@ internal class SettingsActions(
     val onShowWeekday: (Boolean) -> Unit,
     val onShowLunarDate: (Boolean) -> Unit,
     val onShowHoliday: (Boolean) -> Unit,
+    val onFlipSoundEnabled: (Boolean) -> Unit,
+    val onFlipSoundLevel: (FlipSoundLevel) -> Unit,
+    val onFrontCameraEnabled: (Boolean) -> Unit,
+    val onPresenceAutoDim: (Boolean) -> Unit,
+    val onPresenceTimeout: (PresenceTimeout) -> Unit,
     val onWeatherEnabled: (Boolean) -> Unit,
     val onUseLocation: (Boolean) -> Unit,
     val onLocate: (String) -> Unit,
     val onLocationDenied: () -> Unit,
     val onSearch: (String) -> Unit,
     val onSelectCity: (CityCandidate) -> Unit,
+    val onCaiyunToken: (String) -> Unit,
     val onBurnInEnabled: (Boolean) -> Unit,
     val onBurnInTheme: (ScreensaverTheme) -> Unit,
     val onBurnInIdleMillis: (Long) -> Unit,

@@ -76,6 +76,7 @@ internal fun ClockScaffold(
     meridiemBelow: Boolean = false,
     infoColor: Color = FaceText,
     onOccasionClick: (() -> Unit)? = null,
+    compactOverlay: Boolean = false,
     digits: @Composable (stacked: Boolean, cardWidth: Dp, cardHeight: Dp, gap: Dp) -> Unit,
 ) {
     val layoutPrefs = LocalClockLayout.current
@@ -84,18 +85,21 @@ internal fun ClockScaffold(
     // and less to the date and footer. Tablets keep their sizes.
     val phone = !preview && LocalConfiguration.current.smallestScreenWidthDp < PHONE_MAX_SMALLEST_WIDTH_DP
     val pad = when {
+        compactOverlay -> 6.dp
         preview -> 10.dp
         phone -> 6.dp
         expanded -> 32.dp
         else -> 16.dp
     }
     val infoSize = when {
+        compactOverlay -> if (preview) 11.sp else 13.sp
         preview -> 11.sp
         phone -> 13.sp
         expanded -> 22.sp
         else -> 16.sp
     }
     val lineGap = when {
+        compactOverlay -> 4.dp
         preview -> 6.dp
         phone -> 10.dp
         else -> 16.dp
@@ -107,6 +111,7 @@ internal fun ClockScaffold(
     ) {
         val boardWidth = maxWidth
         val lineBlock = when {
+            compactOverlay -> 26.dp
             preview -> 20.dp
             phone -> 30.dp
             expanded -> 56.dp
@@ -117,6 +122,7 @@ internal fun ClockScaffold(
         val gapBlock = (if (dateLine != null) lineGap else 0.dp) + (if (footer != null) lineGap else 0.dp)
         val side = if (face.meridiem != null && !meridiemBelow) {
             when {
+                compactOverlay -> 44.dp
                 preview -> 32.dp
                 phone -> 44.dp
                 expanded -> 80.dp

@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 
 /**
- * The digit face of each non-flip theme. All are SIL OFL variable fonts shipped in
+ * The digit face of each non-flip clock style. All are SIL OFL variable fonts shipped in
  * `assets/fonts`; [weight] is set on the `wght` axis so one file serves every weight.
  */
 internal enum class ThemeFont(val file: String, val weight: Int) {
@@ -18,11 +18,6 @@ internal enum class ThemeFont(val file: String, val weight: Int) {
     Earth("Exo2.ttf", 200),
     Fluid("Quicksand.ttf", 600),
     Neon("Orbitron.ttf", 600),
-    Couple("Fredoka.ttf", 600),
-    Family("Nunito.ttf", 800),
-    SpongePat("LilitaOne.ttf", 400),
-    Krabs("TitanOne.ttf", 400),
-    Bikini("Fredoka.ttf", 700),
 }
 
 private val cache = HashMap<ThemeFont, Typeface>()
