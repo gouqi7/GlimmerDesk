@@ -56,9 +56,13 @@ class DeskRepositoryTest {
     fun storedLayoutRoundTripsActiveAndReservedSlots() {
         val prefs = mutablePreferencesOf()
         val desk = DeskConfig(
-            background = DeskBackgroundId.Tunnel,
+            background = DeskBackgroundId.OnlineWallpaper,
             widgetOrder = listOf(DeskWidgetId.Clock, DeskWidgetId.Weather, DeskWidgetId.Pet, DeskWidgetId.Voice),
             weatherStyle = WeatherWidgetStyle.Card,
+            onlineWallpaperId = "nasa_aurora_iss",
+            wallpaperFilePath = "/tmp/curated_nasa_aurora_iss.jpg",
+            wallpaperIsVideo = false,
+            wallpaperMotion = true,
             layout = DeskUserLayout(
                 portrait = mapOf(
                     DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.2f, 0.4f), zIndex = 0),
@@ -76,7 +80,7 @@ class DeskRepositoryTest {
         )
         prefs.writeDesk(desk)
         assertEquals(desk, prefs.toDeskConfig())
-        assertEquals(2, prefs[versionKey])
+        assertEquals(3, prefs[versionKey])
         assertEquals(0.2f, prefs[clockPortraitX])
         assertEquals(0.7f, prefs[clockLandscapeX])
         assertEquals(0.6f, prefs[weatherPortraitX])

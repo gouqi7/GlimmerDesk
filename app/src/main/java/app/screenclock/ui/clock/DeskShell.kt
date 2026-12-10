@@ -98,6 +98,8 @@ import app.screenclock.ui.LocalUiPalette
 import app.screenclock.ui.desk.DeskBackground
 import app.screenclock.ui.desk.DeskWidgetModel
 import app.screenclock.ui.desk.DeskWidgets
+import app.screenclock.ui.desk.WallpaperHubDialog
+import app.screenclock.ui.desk.WallpaperHubStatus
 import app.screenclock.ui.desk.deskWidgetTitleRes
 import app.screenclock.ui.glassPressable
 import app.screenclock.ui.glassSurface
@@ -131,6 +133,8 @@ fun DeskShell(viewModel: ClockViewModel) {
     }
 
     var editing by rememberSaveable { mutableStateOf(false) }
+    var wallpaperHubOpen by rememberSaveable { mutableStateOf(false) }
+    var wallpaperStatus by remember { mutableStateOf(WallpaperHubStatus()) }
     var draft by rememberSaveable(
         stateSaver = listSaver(
             save = { config -> config?.toDraftState().orEmpty() },
@@ -210,7 +214,7 @@ fun DeskShell(viewModel: ClockViewModel) {
             .clipToBounds(),
     ) {
         DeskBackground(
-            id = activeDesk.background,
+            desk = activeDesk,
             animate = animate && activeDesk.background.isAnimated() && !editing,
             modifier = Modifier.fillMaxSize(),
         )
@@ -429,6 +433,10 @@ fun DeskShell(viewModel: ClockViewModel) {
                         onBackground = { background ->
                             draft = (draft ?: liveDesk).copy(background = background)
                         },
+                        onOpenWallpaperHub = {
+                            wallpaperStatus = WallpaperHubStatus()
+                            wallpaperHubOpen = true
+                        },
                         onWeatherStyle = { style ->
                             draft = (draft ?: liveDesk).copy(weatherStyle = style)
                         },
@@ -446,6 +454,93 @@ fun DeskShell(viewModel: ClockViewModel) {
                     )
                 }
             }
+        }
+        if (wallpaperHubOpen) {
+            val active = draft ?: liveDesk
+            val appliedMsg = stringResource(R.string.wallpaper_hub_applied)
+            val clearedMsg = stringResource(R.string.wallpaper_hub_cleared)
+            WallpaperHubDialog(
+                desk = active,
+                status = wallpaperStatus,
+                onPickCurated = { item ->
+                    wallpaperStatus = WallpaperHubStatus(busy = true)
+                    viewModel.fetchCuratedWallpaper(item) { result ->
+                        result.onSuccess { cached ->
+                            draft = (draft ?: liveDesk).copy(
+                                background = DeskBackgroundId.OnlineWallpaper,
+                                onlineWallpaperId = item.id,
+                                wallpaperFilePath = cached.filePath,
+                                wallpaperIsVideo = cached.isVideo,
+                            )
+                            wallpaperStatus = WallpaperHubStatus(message = appliedMsg)
+                        }.onFailure { err ->
+                            wallpaperStatus = WallpaperHubStatus(
+                                message = err.message ?: "下载失败",
+                                isError = true,
+                            )
+                        }
+                    }
+                },
+                onImportUrl = { rawUrl ->
+                    wallpaperStatus = WallpaperHubStatus(busy = true)
+                    viewModel.fetchCustomWallpaperUrl(rawUrl) { result ->
+                        result.onSuccess { cached ->
+                            draft = (draft ?: liveDesk).copy(
+                                background = DeskBackgroundId.CustomMedia,
+                                onlineWallpaperId = null,
+                                wallpaperFilePath = cached.filePath,
+                                wallpaperIsVideo = cached.isVideo,
+                            )
+                            wallpaperStatus = WallpaperHubStatus(message = appliedMsg)
+                        }.onFailure { err ->
+                            wallpaperStatus = WallpaperHubStatus(
+                                message = err.message ?: "加载链接失败",
+                                isError = true,
+                            )
+                        }
+                    }
+                },
+                onImportLocal = { uri ->
+                    wallpaperStatus = WallpaperHubStatus(busy = true)
+                    viewModel.importLocalWallpaper(uri) { result ->
+                        result.onSuccess { cached ->
+                            draft = (draft ?: liveDesk).copy(
+                                background = DeskBackgroundId.CustomMedia,
+                                onlineWallpaperId = null,
+                                wallpaperFilePath = cached.filePath,
+                                wallpaperIsVideo = cached.isVideo,
+                            )
+                            wallpaperStatus = WallpaperHubStatus(message = appliedMsg)
+                        }.onFailure { err ->
+                            wallpaperStatus = WallpaperHubStatus(
+                                message = err.message ?: "导入本地文件失败",
+                                isError = true,
+                            )
+                        }
+                    }
+                },
+                onToggleMotion = { enabled ->
+                    draft = (draft ?: liveDesk).copy(wallpaperMotion = enabled)
+                },
+                onClearCache = {
+                    wallpaperStatus = WallpaperHubStatus(busy = true)
+                    viewModel.clearWallpaperCache {
+                        val current = draft ?: liveDesk
+                        if (current.background == DeskBackgroundId.OnlineWallpaper ||
+                            current.background == DeskBackgroundId.CustomMedia
+                        ) {
+                            draft = current.copy(
+                                background = DeskBackgroundId.Aurora,
+                                onlineWallpaperId = null,
+                                wallpaperFilePath = null,
+                                wallpaperIsVideo = false,
+                            )
+                        }
+                        wallpaperStatus = WallpaperHubStatus(message = clearedMsg)
+                    }
+                },
+                onDismiss = { wallpaperHubOpen = false },
+            )
         }
     }
 }
@@ -510,6 +605,7 @@ private fun PresenceStatusBadge(
 private fun DeskEditorBar(
     desk: DeskConfig,
     onBackground: (DeskBackgroundId) -> Unit,
+    onOpenWallpaperHub: () -> Unit,
     onWeatherStyle: (WeatherWidgetStyle) -> Unit,
     onToggleWidget: (DeskWidgetId, Boolean) -> Unit,
     onReset: () -> Unit,
@@ -548,9 +644,13 @@ private fun DeskEditorBar(
             Text(stringResource(R.string.desk_section_background), color = palette.on2, fontSize = 12.sp)
             listOf(
                 DeskBackgroundId.Portrait to stringResource(R.string.desk_background_portrait),
+                DeskBackgroundId.Aurora to stringResource(R.string.desk_background_aurora),
+                DeskBackgroundId.Starfield to stringResource(R.string.desk_background_starfield),
+                DeskBackgroundId.Waves to stringResource(R.string.desk_background_waves),
+                DeskBackgroundId.PixelRain to stringResource(R.string.desk_background_pixel_rain),
+                DeskBackgroundId.NebulaShader to stringResource(R.string.desk_background_nebula_shader),
                 DeskBackgroundId.Tunnel to stringResource(R.string.desk_background_tunnel),
                 DeskBackgroundId.Glitch to stringResource(R.string.desk_background_glitch),
-                DeskBackgroundId.Aurora to stringResource(R.string.desk_background_aurora),
                 DeskBackgroundId.Ink to stringResource(R.string.desk_background_ink),
             ).forEach { (background, label) ->
                 val selected = desk.background == background
@@ -562,6 +662,22 @@ private fun DeskEditorBar(
                             if (selected) palette.accentSoft.copy(alpha = 0.35f) else Color.Transparent,
                         ),
                 ) { Text(label, color = palette.on, fontSize = 12.sp) }
+            }
+            val externalSelected = desk.background == DeskBackgroundId.OnlineWallpaper ||
+                desk.background == DeskBackgroundId.CustomMedia
+            TextButton(
+                onClick = onOpenWallpaperHub,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (externalSelected) palette.accentSoft.copy(alpha = 0.38f) else palette.field,
+                    ),
+            ) {
+                Text(
+                    text = stringResource(R.string.desk_background_online_hub),
+                    color = palette.accent,
+                    fontSize = 12.sp,
+                )
             }
         }
         Row(

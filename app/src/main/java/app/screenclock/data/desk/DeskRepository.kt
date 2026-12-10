@@ -3,6 +3,7 @@ package app.screenclock.data.desk
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -25,6 +26,10 @@ private val DeskVersionKey = intPreferencesKey("desk_version")
 private val DeskBackgroundKey = stringPreferencesKey("desk_background")
 private val DeskWidgetsKey = stringPreferencesKey("desk_widgets")
 private val DeskWeatherStyleKey = stringPreferencesKey("desk_weather_style")
+private val DeskOnlineWallpaperIdKey = stringPreferencesKey("desk_online_wallpaper_id")
+private val DeskWallpaperPathKey = stringPreferencesKey("desk_wallpaper_path")
+private val DeskWallpaperIsVideoKey = booleanPreferencesKey("desk_wallpaper_is_video")
+private val DeskWallpaperMotionKey = booleanPreferencesKey("desk_wallpaper_motion")
 
 // Read-only migration keys preserved so any pre-desk install upgrades in place without losing coordinates.
 private val LegacyThemeKey = stringPreferencesKey("theme")
@@ -33,7 +38,7 @@ private val LegacyPortraitY = floatPreferencesKey("portrait_clock_y")
 private val LegacyLandscapeX = floatPreferencesKey("portrait_clock_landscape_x")
 private val LegacyLandscapeY = floatPreferencesKey("portrait_clock_landscape_y")
 
-private const val DESK_VERSION = 2
+private const val DESK_VERSION = 3
 
 private fun xKey(id: DeskWidgetId, landscape: Boolean) =
     floatPreferencesKey("desk_${id.key}_${if (landscape) "landscape" else "portrait"}_x")
@@ -47,7 +52,7 @@ private fun zKey(id: DeskWidgetId, landscape: Boolean) =
 /**
  * Persists the modular desk configuration inside the shared settings DataStore.
  * Key names (`desk_<widget>_<orientation>_<axis>`) stay stable across updates so
- * active widgets and pre-positioned reserved slots survive every future APK upgrade.
+ * active widgets, wallpaper selections, and reserved slots survive every APK upgrade.
  */
 class DeskRepository(private val context: Context) {
     val desk: Flow<DeskConfig> = context.clockSettingsStore.data
@@ -110,6 +115,10 @@ internal fun Preferences.toDeskConfig(): DeskConfig {
         widgetOrder = widgets,
         weatherStyle = WeatherWidgetStyle.fromStored(this[DeskWeatherStyleKey]),
         layout = layout,
+        onlineWallpaperId = this[DeskOnlineWallpaperIdKey]?.takeIf { it.isNotBlank() },
+        wallpaperFilePath = this[DeskWallpaperPathKey]?.takeIf { it.isNotBlank() },
+        wallpaperIsVideo = this[DeskWallpaperIsVideoKey] ?: false,
+        wallpaperMotion = this[DeskWallpaperMotionKey] ?: true,
     )
 }
 
@@ -129,6 +138,18 @@ internal fun MutablePreferences.writeDesk(config: DeskConfig) {
     this[DeskBackgroundKey] = config.background.name
     this[DeskWidgetsKey] = config.widgetOrder.joinToString(",") { it.key }
     this[DeskWeatherStyleKey] = config.weatherStyle.name
+    if (config.onlineWallpaperId.isNullOrBlank()) {
+        remove(DeskOnlineWallpaperIdKey)
+    } else {
+        this[DeskOnlineWallpaperIdKey] = config.onlineWallpaperId
+    }
+    if (config.wallpaperFilePath.isNullOrBlank()) {
+        remove(DeskWallpaperPathKey)
+    } else {
+        this[DeskWallpaperPathKey] = config.wallpaperFilePath
+    }
+    this[DeskWallpaperIsVideoKey] = config.wallpaperIsVideo
+    this[DeskWallpaperMotionKey] = config.wallpaperMotion
     for (id in DeskWidgetId.entries) {
         val portrait = config.layout.portrait[id]
         val landscape = config.layout.landscape[id]

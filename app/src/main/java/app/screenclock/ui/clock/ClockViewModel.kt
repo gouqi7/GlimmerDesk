@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -34,6 +35,7 @@ import app.screenclock.controller.launchPersisting
 import app.screenclock.data.bedside.BedsideRepository
 import app.screenclock.data.burnin.BurnInRepository
 import app.screenclock.data.desk.DeskRepository
+import app.screenclock.data.desk.WallpaperStorage
 import app.screenclock.data.focus.FocusRepository
 import app.screenclock.data.occasion.OccasionRepository
 import app.screenclock.data.occasion.SixTailCalendar
@@ -49,6 +51,7 @@ import app.screenclock.domain.bedside.BedsidePreferences
 import app.screenclock.domain.burnin.BurnInClock
 import app.screenclock.domain.burnin.BurnInPreferences
 import app.screenclock.domain.burnin.ScreensaverTheme
+import app.screenclock.domain.desk.CuratedWallpaper
 import app.screenclock.domain.desk.DeskConfig
 import app.screenclock.domain.focus.FocusMode
 import app.screenclock.domain.occasion.CeremonyFace
@@ -68,6 +71,7 @@ import app.screenclock.domain.weather.CityCandidate
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +80,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppDestination {
     Clock,
@@ -94,6 +99,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val time: ClockTime = SystemClockTime
     private val settingsRepository = SettingsRepository(application)
     private val deskRepository = DeskRepository(application)
+    private val wallpaperStorage = WallpaperStorage(application)
     private val introHintStore = IntroHintRepository(application)
     private val ceremonyLookStore = CeremonyLookRepository(application)
     private val appearanceStore = AppearanceRepository(application)
@@ -211,6 +217,43 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveDesk(config: DeskConfig) {
         viewModelScope.launchPersisting { deskRepository.saveDesk(config) }
+    }
+
+    fun fetchCuratedWallpaper(
+        item: CuratedWallpaper,
+        onResult: (Result<app.screenclock.data.desk.CachedWallpaper>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { wallpaperStorage.fetchCurated(item) }
+            onResult(result)
+        }
+    }
+
+    fun fetchCustomWallpaperUrl(
+        rawUrl: String,
+        onResult: (Result<app.screenclock.data.desk.CachedWallpaper>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { wallpaperStorage.fetchCustomUrl(rawUrl) }
+            onResult(result)
+        }
+    }
+
+    fun importLocalWallpaper(
+        uri: Uri,
+        onResult: (Result<app.screenclock.data.desk.CachedWallpaper>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { wallpaperStorage.importLocalUri(uri) }
+            onResult(result)
+        }
+    }
+
+    fun clearWallpaperCache(onDone: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { wallpaperStorage.clearAllCache() }
+            onDone()
+        }
     }
 
     init {

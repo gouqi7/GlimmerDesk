@@ -10,8 +10,9 @@ Turn any Android phone or tablet on your desk or nightstand into **GlimmerDesk**
 
 ## Highlights
 
-- **Dynamic Ambient Desk & Modular Widgets**:
-  - 5 backdrops with motion first: **Dynamic Portrait** (default), **Starlight Tunnel**, **Cyber Shimmer**, **Midnight Aurora** (zero-video-decode Compose glow), and **OLED Ink**.
+- **Dynamic Ambient Desk, Shaders & Online Open-Source Wallpapers**:
+  - 9 built-in backdrops: 3 looping video scenes (**Dynamic Portrait**, **Starlight Tunnel**, **Cyber Shimmer**), 5 zero-video-decode procedural/shader scenes (**Midnight Aurora**, **Starfield**, **Flowing Waves**, **Pixel Rain**, and Android 13+ **AGSL Nebula Shader** with API 26–32 Canvas fallback), plus **OLED Ink**.
+  - **Online / Custom Wallpaper Hub**: curated **NASA Public Domain** gallery with offline caching and gentle Ken Burns motion, plus safe HTTPS image/MP4 URL import and local document picker (no external storage permissions). See [Wallpaper Sources Audit](docs/architecture/wallpaper-sources-audit.md).
   - Tap blank space → **Edit Desk** to drag widgets freely with independent portrait/landscape coordinates and rotation-safe drafts.
   - **4 Reserved Extension Slots** pre-wired into the desk schema and editor: **Desk Pet (`pet`)**, **Music (`music`)**, **AI Balance (`ai_balance`)**, and **Xiaozhi Voice (`voice`)**. Users can pre-arrange and save their positions today; future updates activate them in place.
 - **8 Curated Clock Styles & Flip Sound**: Mechanical Flip (3 finishes + 3-level click sound), Minimal Digital, Classic Analog, Night Earth, Fluid Glow, Retro Neon, Nixie Tube, and Minimal.

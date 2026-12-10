@@ -10,6 +10,18 @@ enum class DeskBackgroundId {
     Glitch,
     /** Lightweight real-time Compose midnight aurora glow (zero video decode cost). */
     Aurora,
+    /** Procedural multi-layer parallax starfield & occasional shooting stars (CC0 inspired). */
+    Starfield,
+    /** Flowing translucent sine-ribbon waves (CC0 motion-backgrounds inspired). */
+    Waves,
+    /** Procedural Lo-Fi pixel art rainy night cityscape (CC0 inspired, zero external assets). */
+    PixelRain,
+    /** Real-time AGSL RuntimeShader fBM nebula on Android 13+, smooth Canvas fallback on API 26-32 (MIT inspired). */
+    NebulaShader,
+    /** Curated online Public Domain / CC0 wallpaper cached locally with optional gentle Ken Burns drift. */
+    OnlineWallpaper,
+    /** User-imported local image/MP4 or custom HTTPS image/MP4 cached locally. */
+    CustomMedia,
     /** Pure OLED black backdrop for minimal power draw. */
     Ink,
     ;
@@ -106,6 +118,14 @@ data class DeskConfig(
     val widgetOrder: List<DeskWidgetId> = listOf(DeskWidgetId.Clock),
     val weatherStyle: WeatherWidgetStyle = WeatherWidgetStyle.Line,
     val layout: DeskUserLayout = DeskUserLayout(emptyMap(), emptyMap()),
+    /** Selected curated online wallpaper ID when [background] is [DeskBackgroundId.OnlineWallpaper]. */
+    val onlineWallpaperId: String? = null,
+    /** Local cached file path for an online or user-imported wallpaper/video. */
+    val wallpaperFilePath: String? = null,
+    /** Whether [wallpaperFilePath] points to a looping video rather than a still image. */
+    val wallpaperIsVideo: Boolean = false,
+    /** Whether still image wallpapers apply a gentle Ken Burns breathing motion. */
+    val wallpaperMotion: Boolean = true,
 ) {
     fun hasWidget(id: DeskWidgetId): Boolean = id in widgetOrder
 
@@ -158,11 +178,15 @@ fun DeskConfig.toDraftState(): List<String> {
         weatherStyle.name,
         layout.portrait.encode(),
         layout.landscape.encode(),
+        onlineWallpaperId.orEmpty(),
+        wallpaperFilePath.orEmpty(),
+        wallpaperIsVideo.toString(),
+        wallpaperMotion.toString(),
     )
 }
 
 fun deskConfigFromDraftState(state: List<String>): DeskConfig? {
-    if (state.size != 5) return null
+    if (state.size != 5 && state.size != 9) return null
     fun String.decode(): Map<DeskWidgetId, DeskWidgetLayout> =
         split(';').mapNotNull { part ->
             val fields = part.split(':')
@@ -179,5 +203,9 @@ fun deskConfigFromDraftState(state: List<String>): DeskConfig? {
         widgetOrder = widgets.ifEmpty { listOf(DeskWidgetId.Clock) },
         weatherStyle = WeatherWidgetStyle.fromStored(state[2]),
         layout = DeskUserLayout(state[3].decode(), state[4].decode()),
+        onlineWallpaperId = state.getOrNull(5)?.takeIf { it.isNotBlank() },
+        wallpaperFilePath = state.getOrNull(6)?.takeIf { it.isNotBlank() },
+        wallpaperIsVideo = state.getOrNull(7)?.toBooleanStrictOrNull() ?: false,
+        wallpaperMotion = state.getOrNull(8)?.toBooleanStrictOrNull() ?: true,
     )
 }

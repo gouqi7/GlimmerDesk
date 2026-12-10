@@ -79,11 +79,29 @@ class DeskLayoutTest {
         assertTrue(DeskBackgroundId.Tunnel.isAnimated())
         assertTrue(DeskBackgroundId.Glitch.isAnimated())
         assertTrue(DeskBackgroundId.Aurora.isAnimated())
+        assertTrue(DeskBackgroundId.Starfield.isAnimated())
+        assertTrue(DeskBackgroundId.Waves.isAnimated())
+        assertTrue(DeskBackgroundId.PixelRain.isAnimated())
+        assertTrue(DeskBackgroundId.NebulaShader.isAnimated())
+        assertTrue(DeskBackgroundId.OnlineWallpaper.isAnimated())
+        assertTrue(DeskBackgroundId.CustomMedia.isAnimated())
         assertFalse(DeskBackgroundId.Ink.isAnimated())
         assertEquals(listOf(DeskWidgetId.Clock, DeskWidgetId.Weather), DeskWidgetId.activeWidgets)
         assertEquals(
             listOf(DeskWidgetId.Pet, DeskWidgetId.Music, DeskWidgetId.AiBalance, DeskWidgetId.Voice),
             DeskWidgetId.reservedWidgets,
         )
+    }
+
+    @Test
+    fun draftStatePreservesOnlineWallpaperAndMotionChoice() {
+        val desk = DeskConfig(
+            background = DeskBackgroundId.OnlineWallpaper,
+            onlineWallpaperId = "nasa_carina_nebula",
+            wallpaperFilePath = "/data/user/0/app.glimmerdesk/files/wallpapers/curated_nasa_carina_nebula.jpg",
+            wallpaperIsVideo = false,
+            wallpaperMotion = false,
+        )
+        assertEquals(desk, deskConfigFromDraftState(desk.toDraftState()))
     }
 }

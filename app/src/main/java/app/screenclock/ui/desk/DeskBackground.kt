@@ -14,34 +14,43 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Constraints
 import app.screenclock.R
+import app.screenclock.data.desk.decodeSampledWallpaper
 import app.screenclock.domain.desk.DeskBackgroundId
+import app.screenclock.domain.desk.DeskConfig
 import app.screenclock.ui.Ink
 import app.screenclock.ui.theme.portrait.LoopingBackdropVideo
+import app.screenclock.ui.theme.portrait.LoopingFileBackdropVideo
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val VIDEO_ASPECT = 16f / 9f
 
 /** Full-window ambient background beneath every desk widget. */
 @Composable
 internal fun DeskBackground(
-    id: DeskBackgroundId,
+    desk: DeskConfig,
     animate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.background(Ink)) {
-        when (id) {
+        when (desk.background) {
             DeskBackgroundId.Ink -> Unit
             DeskBackgroundId.Portrait -> VideoBackdrop(
                 rawResId = R.raw.screensaver_portrait,
@@ -89,8 +98,99 @@ internal fun DeskBackground(
                 },
             )
             DeskBackgroundId.Aurora -> AuroraBackdrop(animate = animate)
+            DeskBackgroundId.Starfield -> StarfieldBackdrop(animate = animate)
+            DeskBackgroundId.Waves -> WavesBackdrop(animate = animate)
+            DeskBackgroundId.PixelRain -> PixelRainBackdrop(animate = animate)
+            DeskBackgroundId.NebulaShader -> NebulaShaderBackdrop(animate = animate)
+            DeskBackgroundId.OnlineWallpaper,
+            DeskBackgroundId.CustomMedia,
+            -> CachedMediaBackdrop(
+                filePath = desk.wallpaperFilePath,
+                isVideo = desk.wallpaperIsVideo,
+                animate = animate && desk.wallpaperMotion,
+            )
         }
     }
+}
+
+@Composable
+private fun CachedMediaBackdrop(
+    filePath: String?,
+    isVideo: Boolean,
+    animate: Boolean,
+) {
+    if (filePath.isNullOrBlank()) {
+        AuroraBackdrop(animate = animate)
+        return
+    }
+    if (isVideo) {
+        Box(Modifier.fillMaxSize()) {
+            AuroraBackdrop(animate = false)
+            if (animate) {
+                LoopingFileBackdropVideo(filePath = filePath, modifier = Modifier.fillMaxSize())
+            }
+            ReadabilityScrim()
+        }
+        return
+    }
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = filePath) {
+        value = withContext(Dispatchers.IO) {
+            decodeSampledWallpaper(filePath)?.asImageBitmap()
+        }
+    }
+    val drift = if (animate) {
+        val transition = rememberInfiniteTransition(label = "kenBurns")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 26_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "drift",
+        )
+        value
+    } else {
+        0f
+    }
+    Box(Modifier.fillMaxSize()) {
+        val ready = bitmap
+        if (ready != null) {
+            val scale = 1.0f + drift * 0.08f
+            val shiftFraction = (drift - 0.5f) * 0.03f
+            Image(
+                bitmap = ready,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = size.width * shiftFraction
+                        translationY = size.height * (-shiftFraction * 0.6f)
+                    },
+            )
+            ReadabilityScrim()
+        } else {
+            AuroraBackdrop(animate = animate)
+        }
+    }
+}
+
+@Composable
+private fun ReadabilityScrim() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.42f),
+                    0.45f to Color.Black.copy(alpha = 0.14f),
+                    1f to Color.Black.copy(alpha = 0.34f),
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -115,17 +215,7 @@ private fun VideoBackdrop(
             poster()
             if (animate) LoopingBackdropVideo(rawResId = rawResId, modifier = Modifier.fillMaxSize())
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.44f),
-                        0.45f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.18f),
-                    ),
-                ),
-        )
+        ReadabilityScrim()
     }
 }
 
