@@ -17,6 +17,7 @@ fun SettingsPage(viewModel: ClockViewModel) {
     val ceremonyLook by viewModel.ceremonyLook.collectAsStateWithLifecycle()
     val appearanceTone by viewModel.appearanceTone.collectAsStateWithLifecycle()
     val caiyunToken by viewModel.caiyunToken.collectAsStateWithLifecycle()
+    val startPage by viewModel.settingsStartPage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val version = remember(context) {
         try {
@@ -101,5 +102,5 @@ fun SettingsPage(viewModel: ClockViewModel) {
         onAppearanceTone = viewModel::setAppearanceTone,
         onOpenOccasions = { viewModel.openOccasions(fromSettings = true) },
     )
-    SettingsShell(ui = ui, actions = actions)
+    SettingsShell(ui = ui, actions = actions, initialPage = startPage)
 }

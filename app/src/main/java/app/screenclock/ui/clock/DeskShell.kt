@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,17 +29,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,25 +68,32 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.screenclock.R
 import app.screenclock.data.camera.FrontCameraStatus
 import app.screenclock.domain.burnin.BurnInPhase
+import app.screenclock.domain.desk.DESK_SCALE_MAX
+import app.screenclock.domain.desk.DESK_SCALE_MIN
 import app.screenclock.domain.desk.DeskBackgroundId
 import app.screenclock.domain.desk.DeskConfig
 import app.screenclock.domain.desk.DeskPosition
 import app.screenclock.domain.desk.DeskWidgetId
 import app.screenclock.domain.desk.WeatherWidgetStyle
+import app.screenclock.domain.desk.bringToFront
 import app.screenclock.domain.desk.deskConfigFromDraftState
 import app.screenclock.domain.desk.isAnimated
+import app.screenclock.domain.desk.resetOrientationLayout
 import app.screenclock.domain.desk.toDraftState
 import app.screenclock.domain.desk.withPosition
+import app.screenclock.domain.desk.withScale
 import app.screenclock.domain.desk.withWidget
 import app.screenclock.domain.presence.PresenceState
 import app.screenclock.domain.presence.PresenceTimeout
 import app.screenclock.domain.presence.presenceDimActive
+import app.screenclock.domain.settings.SettingsPage as SettingsSubPage
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
@@ -105,11 +117,16 @@ import app.screenclock.ui.glassPressable
 import app.screenclock.ui.glassSurface
 import app.screenclock.ui.rememberAnimatorEnabled
 import app.screenclock.ui.toggleScreenOrientation
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+private enum class DeskEditorTab { Background, Widgets, Tune }
+
+private val GlimmerGold = Color(0xFFF6D28B)
+
 /**
- * The live GlimmerDesk shell: dynamic ambient background + modular movable widgets + local presence sensing.
- * Editing keeps a rotation-safe draft and only persists when the user taps Save.
+ * The live GlimmerDesk shell: dynamic ambient background + modular movable/resizable widgets
+ * + local presence sensing. Editing keeps a rotation-safe draft and pauses burn-in & dimming.
  */
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
@@ -133,6 +150,8 @@ fun DeskShell(viewModel: ClockViewModel) {
     }
 
     var editing by rememberSaveable { mutableStateOf(false) }
+    var editorTab by rememberSaveable { mutableStateOf(DeskEditorTab.Background) }
+    var selectedWidgetName by rememberSaveable { mutableStateOf(DeskWidgetId.Clock.name) }
     var wallpaperHubOpen by rememberSaveable { mutableStateOf(false) }
     var wallpaperStatus by remember { mutableStateOf(WallpaperHubStatus()) }
     var draft by rememberSaveable(
@@ -142,7 +161,18 @@ fun DeskShell(viewModel: ClockViewModel) {
         ),
     ) { mutableStateOf<DeskConfig?>(null) }
 
-    val chromeVisible = chrome.visible || editing
+    // Synchronize edit state so burn-in screensaver and presence auto-dim never interrupt layout editing.
+    DisposableEffect(editing, viewModel) {
+        viewModel.setDeskEditing(editing)
+        onDispose { viewModel.setDeskEditing(false) }
+    }
+
+    val liveDesk = desk
+    val activeDesk = draft ?: liveDesk
+    val selectedWidget = DeskWidgetId.entries.firstOrNull { it.name == selectedWidgetName && it in activeDesk.widgetOrder }
+        ?: activeDesk.widgetOrder.firstOrNull()
+        ?: DeskWidgetId.Clock
+
     val hideAt = chrome.hideAtEpochMillis
     LaunchedEffect(hideAt, chrome.visible, editing) {
         if (!chrome.visible || hideAt == null || editing) return@LaunchedEffect
@@ -156,6 +186,7 @@ fun DeskShell(viewModel: ClockViewModel) {
     BackHandler {
         val now = System.currentTimeMillis()
         when {
+            wallpaperHubOpen -> wallpaperHubOpen = false
             editing -> {
                 editing = false
                 draft = null
@@ -168,9 +199,6 @@ fun DeskShell(viewModel: ClockViewModel) {
             }
         }
     }
-
-    val liveDesk = desk
-    val activeDesk = draft ?: liveDesk
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val face = clock?.face
@@ -213,22 +241,24 @@ fun DeskShell(viewModel: ClockViewModel) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .clipToBounds(),
     ) {
+        // Keep dynamic backdrops live during editing so background choices preview in real time.
         DeskBackground(
             desk = activeDesk,
-            animate = animate && activeDesk.background.isAnimated() && !editing,
+            animate = animate && activeDesk.background.isAnimated(),
             modifier = Modifier.fillMaxSize(),
         )
         BurnInShift(
             phase = burnIn.phase,
-            paused = burnIn.paused,
+            paused = burnIn.paused || editing,
             videoTheme = burnInPrefs.theme,
             anchorMillis = burnIn.anchorMillis,
             expanded = slot == ClockWidth.Expanded,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(viewModel) {
+                .pointerInput(viewModel, editing) {
                     detectTapGestures(
                         onPress = {
+                            if (editing) return@detectTapGestures
                             val dismiss = viewModel.onBurnInContact()
                             val released = tryAwaitRelease()
                             if (released && !dismiss) {
@@ -240,7 +270,7 @@ fun DeskShell(viewModel: ClockViewModel) {
                 .semantics(mergeDescendants = true) {
                     contentDescription = description
                     onClick(label = showControlsLabel) {
-                        viewModel.onClockActivate(System.currentTimeMillis())
+                        if (!editing) viewModel.onClockActivate(System.currentTimeMillis())
                         true
                     }
                     if (openId != null) {
@@ -259,7 +289,24 @@ fun DeskShell(viewModel: ClockViewModel) {
                     null
                 } else {
                     { id, position ->
+                        selectedWidgetName = id.name
                         draft = (draft ?: liveDesk).withPosition(id, landscape, position)
+                    }
+                }
+                val onResize: ((DeskWidgetId, Float) -> Unit)? = if (!editing) {
+                    null
+                } else {
+                    { id, scale ->
+                        selectedWidgetName = id.name
+                        draft = (draft ?: liveDesk).withScale(id, landscape, scale)
+                    }
+                }
+                val onSelect: ((DeskWidgetId) -> Unit)? = if (!editing) {
+                    null
+                } else {
+                    { id ->
+                        selectedWidgetName = id.name
+                        editorTab = DeskEditorTab.Tune
                     }
                 }
                 DeskWidgets(
@@ -275,7 +322,10 @@ fun DeskShell(viewModel: ClockViewModel) {
                         expanded = slot == ClockWidth.Expanded,
                         animate = animate,
                         weatherStyle = activeDesk.weatherStyle,
+                        weatherEnabled = clock?.weatherEnabled == true,
                         cityLabel = clock?.cityLabel,
+                        clockTransparentBackdrop = activeDesk.clockTransparentBackdrop,
+                        dynamicBackground = activeDesk.background.isDynamic,
                         widgetOrder = activeDesk.widgetOrder.filter { id ->
                             when {
                                 id == DeskWidgetId.Weather -> editing || clock?.weatherEnabled == true
@@ -292,7 +342,10 @@ fun DeskShell(viewModel: ClockViewModel) {
                         }.toMap(),
                         landscape = landscape,
                         editing = editing,
+                        selectedWidget = if (editing) selectedWidget else null,
+                        onSelect = onSelect,
                         onMove = onMove,
+                        onResize = onResize,
                         onOccasionClick = openId?.let { id -> { viewModel.openCeremony(id, fromList = false) } },
                     ),
                     modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
@@ -307,12 +360,12 @@ fun DeskShell(viewModel: ClockViewModel) {
                     .background(Color.Black.copy(alpha = presenceVeilAlpha)),
             )
         }
-        // Minimal presence indicator: full pill on error or when controls are shown; subtle glimmer dot at rest.
-        if (cameraStatus != FrontCameraStatus.Off) {
+        // Minimal presence indicator (hidden while editing so the top bar stays clean).
+        if (!editing && cameraStatus != FrontCameraStatus.Off) {
             PresenceStatusBadge(
                 cameraStatus = cameraStatus,
                 presenceState = presence.state,
-                expanded = chromeVisible ||
+                expanded = chrome.visible ||
                     cameraStatus == FrontCameraStatus.PermissionRequired ||
                     cameraStatus == FrontCameraStatus.NoFrontCamera ||
                     cameraStatus == FrontCameraStatus.Unavailable,
@@ -321,8 +374,9 @@ fun DeskShell(viewModel: ClockViewModel) {
                     .padding(start = 16.dp, top = 16.dp),
             )
         }
+        // Top-right rotate button (normal mode) or dedicated top edit bar (editing mode).
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = chrome.visible && !editing,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 16.dp, end = 16.dp),
@@ -331,7 +385,7 @@ fun DeskShell(viewModel: ClockViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(50.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.55f))
                     .background(GlassDarkFill)
@@ -343,11 +397,39 @@ fun DeskShell(viewModel: ClockViewModel) {
                     .semantics { contentDescription = rotateLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                AppIcon(kind = AppIconKind.Rotate, tint = FaceBright, size = 28.dp)
+                AppIcon(kind = AppIconKind.Rotate, tint = FaceBright, size = 26.dp)
             }
         }
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = editing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth(),
+            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 2 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 2 },
+        ) {
+            DeskEditorTopBar(
+                landscape = landscape,
+                onCancel = {
+                    editing = false
+                    draft = null
+                },
+                onRotate = { activity.toggleScreenOrientation(landscape) },
+                onResetLayout = {
+                    draft = (draft ?: liveDesk).resetOrientationLayout(landscape)
+                },
+                onSave = {
+                    viewModel.saveDesk(draft ?: liveDesk)
+                    editing = false
+                    draft = null
+                },
+            )
+        }
+        // Normal mode: bottom 5-action glass dock. Hidden while editing to free screen canvas!
+        AnimatedVisibility(
+            visible = chrome.visible && !editing,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(start = 24.dp, end = 24.dp, bottom = 20.dp)
@@ -398,15 +480,12 @@ fun DeskShell(viewModel: ClockViewModel) {
                         )
                         ChromeAction(
                             icon = AppIconKind.Edit,
-                            label = stringResource(if (editing) R.string.desk_edit_done else R.string.desk_edit),
+                            label = stringResource(R.string.desk_edit),
                             onClick = {
-                                if (editing) {
-                                    editing = false
-                                    draft = null
-                                } else {
-                                    draft = liveDesk
-                                    editing = true
-                                }
+                                draft = liveDesk
+                                editorTab = DeskEditorTab.Background
+                                selectedWidgetName = DeskWidgetId.Clock.name
+                                editing = true
                                 viewModel.onChromeInteraction(System.currentTimeMillis())
                             },
                         )
@@ -423,37 +502,67 @@ fun DeskShell(viewModel: ClockViewModel) {
                         ChromeAction(
                             icon = AppIconKind.Sliders,
                             label = stringResource(R.string.settings),
-                            onClick = viewModel::openSettings,
+                            onClick = { viewModel.openSettings() },
                         )
                     }
                 }
-                if (editing) {
-                    DeskEditorBar(
-                        desk = draft ?: liveDesk,
-                        onBackground = { background ->
-                            draft = (draft ?: liveDesk).copy(background = background)
-                        },
-                        onOpenWallpaperHub = {
-                            wallpaperStatus = WallpaperHubStatus()
-                            wallpaperHubOpen = true
-                        },
-                        onWeatherStyle = { style ->
-                            draft = (draft ?: liveDesk).copy(weatherStyle = style)
-                        },
-                        onToggleWidget = { widget, enabled ->
-                            draft = (draft ?: liveDesk).withWidget(widget, enabled)
-                        },
-                        onReset = {
-                            draft = DeskConfig()
-                        },
-                        onSave = {
-                            viewModel.saveDesk(draft ?: liveDesk)
-                            editing = false
-                            draft = null
-                        },
-                    )
-                }
             }
+        }
+        // Editing mode: sleek compact single-deck tabbed panel at the bottom.
+        AnimatedVisibility(
+            visible = editing,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth(),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
+        ) {
+            CompactDeskEditorDeck(
+                desk = activeDesk,
+                tab = editorTab,
+                selectedWidget = selectedWidget,
+                landscape = landscape,
+                weatherEnabled = clock?.weatherEnabled == true,
+                onSelectTab = { editorTab = it },
+                onBackground = { background ->
+                    draft = (draft ?: liveDesk).copy(background = background)
+                },
+                onOpenWallpaperHub = {
+                    wallpaperStatus = WallpaperHubStatus()
+                    wallpaperHubOpen = true
+                },
+                onToggleWidget = { widget, enabled ->
+                    val updated = (draft ?: liveDesk).withWidget(widget, enabled)
+                    draft = updated
+                    if (enabled) selectedWidgetName = widget.name
+                },
+                onScaleWidget = { scale ->
+                    draft = (draft ?: liveDesk).withScale(selectedWidget, landscape, scale)
+                },
+                onBringToFront = {
+                    draft = (draft ?: liveDesk).bringToFront(selectedWidget, landscape)
+                },
+                onToggleClockTransparent = { transparent ->
+                    draft = (draft ?: liveDesk).copy(clockTransparentBackdrop = transparent)
+                },
+                onWeatherStyle = { style ->
+                    draft = (draft ?: liveDesk).copy(weatherStyle = style)
+                },
+                onOpenClockStyles = {
+                    viewModel.saveDesk(draft ?: liveDesk)
+                    editing = false
+                    draft = null
+                    viewModel.openThemes()
+                },
+                onOpenWeatherSettings = {
+                    viewModel.saveDesk(draft ?: liveDesk)
+                    editing = false
+                    draft = null
+                    viewModel.openSettings(SettingsSubPage.Weather)
+                },
+            )
         }
         if (wallpaperHubOpen) {
             val active = draft ?: liveDesk
@@ -546,6 +655,348 @@ fun DeskShell(viewModel: ClockViewModel) {
 }
 
 @Composable
+private fun DeskEditorTopBar(
+    landscape: Boolean,
+    onCancel: () -> Unit,
+    onRotate: () -> Unit,
+    onResetLayout: () -> Unit,
+    onSave: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xD90E1526))
+            .border(1.dp, GlassDarkBorder, RoundedCornerShape(20.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onCancel) {
+            Text(stringResource(R.string.desk_cancel), color = FaceBright.copy(alpha = 0.82f), fontSize = 13.sp)
+        }
+        Text(
+            text = stringResource(if (landscape) R.string.desk_edit_landscape else R.string.desk_edit_portrait),
+            color = FaceBright.copy(alpha = 0.65f),
+            fontSize = 12.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRotate),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(kind = AppIconKind.Rotate, tint = FaceBright.copy(alpha = 0.85f), size = 18.dp)
+        }
+        TextButton(onClick = onResetLayout) {
+            Text(stringResource(R.string.desk_reset_layout), color = FaceBright.copy(alpha = 0.82f), fontSize = 12.5.sp)
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(GlimmerGold)
+                .clickable(onClick = onSave)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.desk_save),
+                color = Color(0xFF0E1424),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactDeskEditorDeck(
+    desk: DeskConfig,
+    tab: DeskEditorTab,
+    selectedWidget: DeskWidgetId,
+    landscape: Boolean,
+    weatherEnabled: Boolean,
+    onSelectTab: (DeskEditorTab) -> Unit,
+    onBackground: (DeskBackgroundId) -> Unit,
+    onOpenWallpaperHub: () -> Unit,
+    onToggleWidget: (DeskWidgetId, Boolean) -> Unit,
+    onScaleWidget: (Float) -> Unit,
+    onBringToFront: () -> Unit,
+    onToggleClockTransparent: (Boolean) -> Unit,
+    onWeatherStyle: (WeatherWidgetStyle) -> Unit,
+    onOpenClockStyles: () -> Unit,
+    onOpenWeatherSettings: () -> Unit,
+) {
+    val selectedLayout = desk.layoutOf(selectedWidget, landscape)
+    val selectedScale = selectedLayout.normalizedScale
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xE0101728))
+            .border(1.dp, GlassDarkBorder, RoundedCornerShape(22.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Tab selector strip.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf(
+                DeskEditorTab.Background to R.string.desk_tab_background,
+                DeskEditorTab.Widgets to R.string.desk_tab_widgets,
+                DeskEditorTab.Tune to R.string.desk_tab_tune,
+            ).forEach { (item, labelRes) ->
+                val active = tab == item
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) GlimmerGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            width = 1.dp,
+                            color = if (active) GlimmerGold.copy(alpha = 0.72f) else Color.Transparent,
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        .clickable { onSelectTab(item) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        color = if (active) GlimmerGold else FaceBright.copy(alpha = 0.78f),
+                        fontSize = 12.5.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
+        when (tab) {
+            DeskEditorTab.Background -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val items = listOf(
+                        BackgroundSwatch(DeskBackgroundId.Portrait, R.string.desk_background_portrait, Color(0xFF2C2338), Color(0xFF10131C)),
+                        BackgroundSwatch(DeskBackgroundId.Aurora, R.string.desk_background_aurora, Color(0xFFF4C874), Color(0xFF4CA8D6)),
+                        BackgroundSwatch(DeskBackgroundId.Starfield, R.string.desk_background_starfield, Color(0xFF284378), Color(0xFF0A1022)),
+                        BackgroundSwatch(DeskBackgroundId.Waves, R.string.desk_background_waves, Color(0xFF56B8F2), Color(0xFF8C7AE6)),
+                        BackgroundSwatch(DeskBackgroundId.PixelRain, R.string.desk_background_pixel_rain, Color(0xFFF6C667), Color(0xFF2B2852)),
+                        BackgroundSwatch(DeskBackgroundId.NebulaShader, R.string.desk_background_nebula_shader, Color(0xFF7C4DFF), Color(0xFF26C6DA)),
+                        BackgroundSwatch(DeskBackgroundId.Tunnel, R.string.desk_background_tunnel, Color(0xFF3E63B5), Color(0xFF0B1120)),
+                        BackgroundSwatch(DeskBackgroundId.Glitch, R.string.desk_background_glitch, Color(0xFF2D8B99), Color(0xFF121A2C)),
+                        BackgroundSwatch(DeskBackgroundId.Ink, R.string.desk_background_ink, Color(0xFF262A34), Color(0xFF050608)),
+                    )
+                    items.forEach { swatch ->
+                        val selected = desk.background == swatch.id
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) GlimmerGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
+                                .border(
+                                    width = if (selected) 1.4.dp else 1.dp,
+                                    color = if (selected) GlimmerGold else Color.White.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(14.dp),
+                                )
+                                .clickable { onBackground(swatch.id) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(swatch.a, swatch.b)))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                            )
+                            Text(
+                                text = stringResource(swatch.labelRes),
+                                color = if (selected) GlimmerGold else FaceBright,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    val externalSelected = desk.background == DeskBackgroundId.OnlineWallpaper ||
+                        desk.background == DeskBackgroundId.CustomMedia
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (externalSelected) GlimmerGold.copy(alpha = 0.24f) else Color(0x3364B5F6))
+                            .border(
+                                width = if (externalSelected) 1.4.dp else 1.dp,
+                                color = if (externalSelected) GlimmerGold else Color(0x669BE7FF),
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .clickable(onClick = onOpenWallpaperHub)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.desk_background_online_hub),
+                            color = GlimmerGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            DeskEditorTab.Widgets -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.desk_section_widgets), color = FaceBright.copy(alpha = 0.6f), fontSize = 11.5.sp)
+                    DeskWidgetId.activeWidgets.forEach { widget ->
+                        val enabled = desk.widgetOrder.contains(widget)
+                        val locked = widget == DeskWidgetId.Clock
+                        EditorChip(
+                            label = stringResource(deskWidgetTitleRes(widget)),
+                            selected = enabled,
+                            onClick = { if (!locked) onToggleWidget(widget, !enabled) },
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.desk_section_reserved), color = GlimmerGold.copy(alpha = 0.78f), fontSize = 11.5.sp)
+                    DeskWidgetId.reservedWidgets.forEach { widget ->
+                        val enabled = desk.widgetOrder.contains(widget)
+                        EditorChip(
+                            label = stringResource(deskWidgetTitleRes(widget)),
+                            selected = enabled,
+                            onClick = { onToggleWidget(widget, !enabled) },
+                        )
+                    }
+                }
+            }
+
+            DeskEditorTab.Tune -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${stringResource(deskWidgetTitleRes(selectedWidget))} · ${(selectedScale * 100).roundToInt()}%",
+                        color = GlimmerGold,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = selectedScale,
+                        onValueChange = onScaleWidget,
+                        valueRange = DESK_SCALE_MIN..DESK_SCALE_MAX,
+                        modifier = Modifier.weight(1f).height(28.dp),
+                        colors = SliderDefaults.colors(
+                            thumbColor = GlimmerGold,
+                            activeTrackColor = GlimmerGold,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                        ),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        0.80f to R.string.desk_size_small,
+                        1.00f to R.string.desk_size_medium,
+                        1.25f to R.string.desk_size_large,
+                    ).forEach { (preset, labelRes) ->
+                        EditorChip(
+                            label = stringResource(labelRes),
+                            selected = kotlin.math.abs(selectedScale - preset) < 0.04f,
+                            onClick = { onScaleWidget(preset) },
+                        )
+                    }
+                    EditorChip(
+                        label = stringResource(R.string.desk_bring_front),
+                        selected = false,
+                        onClick = onBringToFront,
+                    )
+                    if (selectedWidget == DeskWidgetId.Clock) {
+                        EditorChip(
+                            label = stringResource(
+                                if (desk.clockTransparentBackdrop) R.string.desk_clock_backdrop_transparent
+                                else R.string.desk_clock_backdrop_card,
+                            ),
+                            selected = desk.clockTransparentBackdrop,
+                            onClick = { onToggleClockTransparent(!desk.clockTransparentBackdrop) },
+                        )
+                        EditorChip(
+                            label = stringResource(R.string.desk_quick_clock_style),
+                            selected = false,
+                            onClick = onOpenClockStyles,
+                        )
+                    }
+                    if (selectedWidget == DeskWidgetId.Weather) {
+                        EditorChip(
+                            label = stringResource(R.string.desk_weather_line),
+                            selected = desk.weatherStyle == WeatherWidgetStyle.Line,
+                            onClick = { onWeatherStyle(WeatherWidgetStyle.Line) },
+                        )
+                        EditorChip(
+                            label = stringResource(R.string.desk_weather_card),
+                            selected = desk.weatherStyle == WeatherWidgetStyle.Card,
+                            onClick = { onWeatherStyle(WeatherWidgetStyle.Card) },
+                        )
+                        if (!weatherEnabled) {
+                            EditorChip(
+                                label = stringResource(R.string.desk_quick_weather_enable),
+                                selected = true,
+                                onClick = onOpenWeatherSettings,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (selected) GlimmerGold.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
+            .border(
+                width = 1.dp,
+                color = if (selected) GlimmerGold.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(11.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) GlimmerGold else FaceBright.copy(alpha = 0.88f),
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        )
+    }
+}
+
+private data class BackgroundSwatch(
+    val id: DeskBackgroundId,
+    val labelRes: Int,
+    val a: Color,
+    val b: Color,
+)
+
+@Composable
 private fun PresenceStatusBadge(
     cameraStatus: FrontCameraStatus,
     presenceState: PresenceState,
@@ -557,7 +1008,7 @@ private fun PresenceStatusBadge(
             cameraStatus == FrontCameraStatus.NoFrontCamera ||
             cameraStatus == FrontCameraStatus.Unavailable -> Color(0xFFEC5A49)
         cameraStatus == FrontCameraStatus.Starting -> Color(0xFF9BE7FF)
-        presenceState == PresenceState.Present -> Color(0xFFF6D28B)
+        presenceState == PresenceState.Present -> GlimmerGold
         presenceState == PresenceState.Absent -> Color(0xFF7B95A3)
         presenceState == PresenceState.LowLight -> Color(0xFF8C7AE6)
         else -> Color(0xFF9BE7FF)
@@ -581,7 +1032,7 @@ private fun PresenceStatusBadge(
                 Color.Black.copy(alpha = if (expanded) 0.72f else 0.36f),
                 RoundedCornerShape(14.dp),
             )
-            .padding(horizontal = if (expanded) 10.dp else 7.dp, vertical = if (expanded) 6.dp else 6.dp),
+            .padding(horizontal = if (expanded) 10.dp else 7.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -598,148 +1049,6 @@ private fun PresenceStatusBadge(
                 fontSize = 12.sp,
             )
         }
-    }
-}
-
-@Composable
-private fun DeskEditorBar(
-    desk: DeskConfig,
-    onBackground: (DeskBackgroundId) -> Unit,
-    onOpenWallpaperHub: () -> Unit,
-    onWeatherStyle: (WeatherWidgetStyle) -> Unit,
-    onToggleWidget: (DeskWidgetId, Boolean) -> Unit,
-    onReset: () -> Unit,
-    onSave: () -> Unit,
-) {
-    val palette = LocalUiPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(palette.tile.copy(alpha = 0.94f))
-            .border(1.dp, palette.tileBorder, RoundedCornerShape(22.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.desk_edit),
-                color = palette.on,
-                fontSize = 14.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onReset) {
-                Text(stringResource(R.string.desk_reset), color = palette.on2, fontSize = 13.sp)
-            }
-            TextButton(onClick = onSave) {
-                Text(stringResource(R.string.desk_save), color = palette.accent, fontSize = 13.sp)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.desk_section_background), color = palette.on2, fontSize = 12.sp)
-            listOf(
-                DeskBackgroundId.Portrait to stringResource(R.string.desk_background_portrait),
-                DeskBackgroundId.Aurora to stringResource(R.string.desk_background_aurora),
-                DeskBackgroundId.Starfield to stringResource(R.string.desk_background_starfield),
-                DeskBackgroundId.Waves to stringResource(R.string.desk_background_waves),
-                DeskBackgroundId.PixelRain to stringResource(R.string.desk_background_pixel_rain),
-                DeskBackgroundId.NebulaShader to stringResource(R.string.desk_background_nebula_shader),
-                DeskBackgroundId.Tunnel to stringResource(R.string.desk_background_tunnel),
-                DeskBackgroundId.Glitch to stringResource(R.string.desk_background_glitch),
-                DeskBackgroundId.Ink to stringResource(R.string.desk_background_ink),
-            ).forEach { (background, label) ->
-                val selected = desk.background == background
-                TextButton(
-                    onClick = { onBackground(background) },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selected) palette.accentSoft.copy(alpha = 0.35f) else Color.Transparent,
-                        ),
-                ) { Text(label, color = palette.on, fontSize = 12.sp) }
-            }
-            val externalSelected = desk.background == DeskBackgroundId.OnlineWallpaper ||
-                desk.background == DeskBackgroundId.CustomMedia
-            TextButton(
-                onClick = onOpenWallpaperHub,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (externalSelected) palette.accentSoft.copy(alpha = 0.38f) else palette.field,
-                    ),
-            ) {
-                Text(
-                    text = stringResource(R.string.desk_background_online_hub),
-                    color = palette.accent,
-                    fontSize = 12.sp,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.desk_section_widgets), color = palette.on2, fontSize = 12.sp)
-            DeskWidgetId.activeWidgets.forEach { widget ->
-                val enabled = desk.widgetOrder.contains(widget)
-                TextButton(
-                    onClick = { onToggleWidget(widget, !enabled) },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (enabled) palette.accentSoft.copy(alpha = 0.35f) else Color.Transparent,
-                        ),
-                ) { Text(stringResource(deskWidgetTitleRes(widget)), color = palette.on, fontSize = 12.sp) }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.desk_section_reserved), color = palette.on2, fontSize = 12.sp)
-            DeskWidgetId.reservedWidgets.forEach { widget ->
-                val enabled = desk.widgetOrder.contains(widget)
-                TextButton(
-                    onClick = { onToggleWidget(widget, !enabled) },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (enabled) palette.accentSoft.copy(alpha = 0.28f) else Color.Transparent,
-                        ),
-                ) { Text(stringResource(deskWidgetTitleRes(widget)), color = palette.on, fontSize = 12.sp) }
-            }
-        }
-        if (desk.widgetOrder.contains(DeskWidgetId.Weather)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.desk_weather_style), color = palette.on2, fontSize = 12.sp)
-                listOf(
-                    WeatherWidgetStyle.Line to stringResource(R.string.desk_weather_line),
-                    WeatherWidgetStyle.Card to stringResource(R.string.desk_weather_card),
-                ).forEach { (style, label) ->
-                    val selected = desk.weatherStyle == style
-                    TextButton(
-                        onClick = { onWeatherStyle(style) },
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) palette.accentSoft.copy(alpha = 0.35f) else Color.Transparent,
-                            ),
-                    ) { Text(label, color = palette.on, fontSize = 12.sp) }
-                }
-            }
-        }
-        Text(
-            text = stringResource(R.string.desk_drag_hint),
-            color = palette.on3,
-            fontSize = 12.sp,
-        )
     }
 }
 

@@ -63,14 +63,14 @@ import app.screenclock.ui.rememberAnimatorEnabled
  * selected page, so choosing another entry just swaps the right column.
  */
 @Composable
-internal fun SettingsShell(ui: SettingsUi, actions: SettingsActions) {
+internal fun SettingsShell(ui: SettingsUi, actions: SettingsActions, initialPage: SettingsPage = SettingsPage.Home) {
     val palette = LocalUiPalette.current
     val configuration = LocalConfiguration.current
     val widthDp = configuration.screenWidthDp.toFloat()
     val heightDp = configuration.screenHeightDp.toFloat()
     val wide = settingsWidth(widthDp) != SettingsWidth.Compact
     // Rotation, a fold and a resize all keep the page the user was looking at.
-    var page by rememberSaveable { mutableStateOf(SettingsPage.Home) }
+    var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
     // A note can send the user to a specific switch on another page; it flashes for a moment.
     var highlight by rememberSaveable { mutableStateOf<String?>(null) }
     val jumpTo: (SettingsPage, String) -> Unit = { target, key ->

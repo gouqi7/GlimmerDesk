@@ -7,21 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import app.screenclock.domain.time.FaceTime
 import app.screenclock.ui.theme.ClockScaffold
 import app.screenclock.ui.theme.SplitDigits
 import app.screenclock.ui.theme.ThemeFont
-import app.screenclock.ui.theme.digital.digitalStyle
 import app.screenclock.ui.theme.rememberThemeFamily
 import app.screenclock.ui.theme.scene.sceneDigitSize
 
-/** 极简：bold digits on pure black, nothing else. Black pixels are off pixels on OLED. */
+/** 极简：bold digits on pure black (or transparent over dynamic desk backdrops). */
 @Composable
 internal fun MinimalClock(
     face: FaceTime,
@@ -32,9 +29,10 @@ internal fun MinimalClock(
     modifier: Modifier = Modifier,
     preview: Boolean = false,
     onOccasionClick: (() -> Unit)? = null,
+    backdrop: Color = Color.Black,
 ) {
     val family = rememberThemeFamily(ThemeFont.Minimal)
-    Box(modifier = modifier.background(Color.Black)) {
+    Box(modifier = modifier.background(backdrop)) {
         ClockScaffold(
             face = face,
             dateLine = dateLine,
@@ -44,7 +42,7 @@ internal fun MinimalClock(
             modifier = Modifier.fillMaxSize(),
             preview = preview,
             meridiemBelow = true,
-            infoColor = Color(0xFF8C8C8C),
+            infoColor = if (backdrop == Color.Transparent) Color(0xFFD9DEE8) else Color(0xFF8C8C8C),
             onOccasionClick = onOccasionClick,
         ) { stacked, cardWidth, cardHeight, gap ->
             val areaWidth = if (stacked) cardWidth else cardWidth * 2 + gap

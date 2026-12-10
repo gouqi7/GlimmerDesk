@@ -273,8 +273,23 @@
     <!-- 桌面体系与预留槽位 -->
     <string name="desk_edit">编辑桌面</string>
     <string name="desk_edit_done">完成</string>
-    <string name="desk_reset">重置</string>
+    <string name="desk_cancel">取消</string>
+    <string name="desk_edit_portrait">编辑竖屏布局 · 拖动或拉右下角缩放</string>
+    <string name="desk_edit_landscape">编辑横屏布局 · 拖动或拉右下角缩放</string>
+    <string name="desk_reset_layout">重置位置</string>
     <string name="desk_save">保存</string>
+    <string name="desk_tab_background">动态背景</string>
+    <string name="desk_tab_widgets">组件与预留</string>
+    <string name="desk_tab_tune">大小与样式</string>
+    <string name="desk_size_small">小 80%</string>
+    <string name="desk_size_medium">标准 100%</string>
+    <string name="desk_size_large">大 125%</string>
+    <string name="desk_bring_front">置顶</string>
+    <string name="desk_clock_backdrop_transparent">通透悬浮</string>
+    <string name="desk_clock_backdrop_card">不透明底</string>
+    <string name="desk_quick_clock_style">换时钟样式</string>
+    <string name="desk_quick_weather_enable">去开启天气</string>
+    <string name="desk_weather_placeholder_off">天气（未开启）</string>
     <string name="desk_section_background">动态背景</string>
     <string name="desk_section_widgets">核心组件</string>
     <string name="desk_section_reserved">预留功能位</string>

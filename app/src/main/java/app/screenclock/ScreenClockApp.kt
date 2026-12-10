@@ -64,6 +64,7 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val presence by viewModel.presence.collectAsStateWithLifecycle()
+    val deskEditing by viewModel.deskEditing.collectAsStateWithLifecycle()
     val bedside by viewModel.bedside.collectAsStateWithLifecycle()
     val minuteOfDay by viewModel.minuteOfDay.collectAsStateWithLifecycle()
     val plugged by viewModel.plugged.collectAsStateWithLifecycle()
@@ -120,7 +121,7 @@ fun ScreenClockApp(viewModel: ClockViewModel = viewModel()) {
         bedside.startHour,
         bedside.endHour,
     )
-    val presenceDimOn = destination == AppDestination.Clock && presenceDimActive(
+    val presenceDimOn = destination == AppDestination.Clock && !deskEditing && presenceDimActive(
         sensingEnabled = clock?.frontCameraEnabled == true,
         autoDimEnabled = clock?.presenceAutoDim != false,
         state = presence.state,

@@ -16,6 +16,7 @@ import app.screenclock.domain.desk.DeskUserLayout
 import app.screenclock.domain.desk.DeskWidgetId
 import app.screenclock.domain.desk.DeskWidgetLayout
 import app.screenclock.domain.desk.WeatherWidgetStyle
+import app.screenclock.domain.desk.normalizeDeskScale
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -30,6 +31,7 @@ private val DeskOnlineWallpaperIdKey = stringPreferencesKey("desk_online_wallpap
 private val DeskWallpaperPathKey = stringPreferencesKey("desk_wallpaper_path")
 private val DeskWallpaperIsVideoKey = booleanPreferencesKey("desk_wallpaper_is_video")
 private val DeskWallpaperMotionKey = booleanPreferencesKey("desk_wallpaper_motion")
+private val DeskClockTransparentKey = booleanPreferencesKey("desk_clock_transparent")
 
 // Read-only migration keys preserved so any pre-desk install upgrades in place without losing coordinates.
 private val LegacyThemeKey = stringPreferencesKey("theme")
@@ -38,7 +40,7 @@ private val LegacyPortraitY = floatPreferencesKey("portrait_clock_y")
 private val LegacyLandscapeX = floatPreferencesKey("portrait_clock_landscape_x")
 private val LegacyLandscapeY = floatPreferencesKey("portrait_clock_landscape_y")
 
-private const val DESK_VERSION = 3
+private const val DESK_VERSION = 4
 
 private fun xKey(id: DeskWidgetId, landscape: Boolean) =
     floatPreferencesKey("desk_${id.key}_${if (landscape) "landscape" else "portrait"}_x")
@@ -49,10 +51,13 @@ private fun yKey(id: DeskWidgetId, landscape: Boolean) =
 private fun zKey(id: DeskWidgetId, landscape: Boolean) =
     intPreferencesKey("desk_${id.key}_${if (landscape) "landscape" else "portrait"}_z")
 
+private fun sKey(id: DeskWidgetId, landscape: Boolean) =
+    floatPreferencesKey("desk_${id.key}_${if (landscape) "landscape" else "portrait"}_s")
+
 /**
  * Persists the modular desk configuration inside the shared settings DataStore.
- * Key names (`desk_<widget>_<orientation>_<axis>`) stay stable across updates so
- * active widgets, wallpaper selections, and reserved slots survive every APK upgrade.
+ * Key names (`desk_<widget>_<orientation>_<x|y|z|s>`) stay stable across updates so
+ * positions, scales, wallpapers, and reserved slots survive every APK upgrade.
  */
 class DeskRepository(private val context: Context) {
     val desk: Flow<DeskConfig> = context.clockSettingsStore.data
@@ -79,7 +84,7 @@ internal fun Preferences.toDeskConfig(): DeskConfig {
         ?.split(',')
         ?.mapNotNull(DeskWidgetId::fromKey)
         ?.distinct()
-        ?: listOf(DeskWidgetId.Clock)
+        ?: listOf(DeskWidgetId.Clock, DeskWidgetId.Weather)
     val layout = if (version == 0) {
         val migrateLegacyPortrait = legacyTheme == "Portrait" &&
             (this[LegacyPortraitX] != null || this[LegacyPortraitY] != null ||
@@ -103,34 +108,54 @@ internal fun Preferences.toDeskConfig(): DeskConfig {
     } else {
         DeskUserLayout(
             portrait = DeskWidgetId.entries.fold(emptyMap()) { acc, id ->
-                acc + storedLayout(id, this[xKey(id, false)], this[yKey(id, false)], this[zKey(id, false)])
+                acc + storedLayout(
+                    id,
+                    this[xKey(id, false)],
+                    this[yKey(id, false)],
+                    this[zKey(id, false)],
+                    this[sKey(id, false)],
+                )
             },
             landscape = DeskWidgetId.entries.fold(emptyMap()) { acc, id ->
-                acc + storedLayout(id, this[xKey(id, true)], this[yKey(id, true)], this[zKey(id, true)])
+                acc + storedLayout(
+                    id,
+                    this[xKey(id, true)],
+                    this[yKey(id, true)],
+                    this[zKey(id, true)],
+                    this[sKey(id, true)],
+                )
             },
         )
     }
     return DeskConfig(
         background = background,
-        widgetOrder = widgets,
+        widgetOrder = widgets.ifEmpty { listOf(DeskWidgetId.Clock) },
         weatherStyle = WeatherWidgetStyle.fromStored(this[DeskWeatherStyleKey]),
         layout = layout,
         onlineWallpaperId = this[DeskOnlineWallpaperIdKey]?.takeIf { it.isNotBlank() },
         wallpaperFilePath = this[DeskWallpaperPathKey]?.takeIf { it.isNotBlank() },
         wallpaperIsVideo = this[DeskWallpaperIsVideoKey] ?: false,
         wallpaperMotion = this[DeskWallpaperMotionKey] ?: true,
+        clockTransparentBackdrop = this[DeskClockTransparentKey] ?: true,
     )
 }
 
-/** A widget only enters the user layout once placed; otherwise curated defaults apply. */
+/** A widget enters the user layout if position or scale was explicitly saved. */
 private fun storedLayout(
     id: DeskWidgetId,
     x: Float?,
     y: Float?,
     zIndex: Int?,
+    scale: Float?,
 ): Map<DeskWidgetId, DeskWidgetLayout> {
-    if (x == null && y == null) return emptyMap()
-    return mapOf(id to DeskWidgetLayout(DeskPosition.of(x, y), zIndex ?: 0))
+    if (x == null && y == null && scale == null) return emptyMap()
+    return mapOf(
+        id to DeskWidgetLayout(
+            position = DeskPosition.of(x, y),
+            zIndex = zIndex ?: 0,
+            scale = normalizeDeskScale(scale),
+        ),
+    )
 }
 
 internal fun MutablePreferences.writeDesk(config: DeskConfig) {
@@ -150,20 +175,31 @@ internal fun MutablePreferences.writeDesk(config: DeskConfig) {
     }
     this[DeskWallpaperIsVideoKey] = config.wallpaperIsVideo
     this[DeskWallpaperMotionKey] = config.wallpaperMotion
+    this[DeskClockTransparentKey] = config.clockTransparentBackdrop
     for (id in DeskWidgetId.entries) {
         val portrait = config.layout.portrait[id]
         val landscape = config.layout.landscape[id]
-        if (portrait != null || id in config.widgetOrder) {
-            val resolved = portrait ?: config.layoutOf(id, landscape = false)
-            this[xKey(id, false)] = resolved.position.x
-            this[yKey(id, false)] = resolved.position.y
-            this[zKey(id, false)] = resolved.zIndex
+        if (portrait != null) {
+            this[xKey(id, false)] = portrait.position.x
+            this[yKey(id, false)] = portrait.position.y
+            this[zKey(id, false)] = portrait.zIndex
+            this[sKey(id, false)] = portrait.normalizedScale
+        } else {
+            remove(xKey(id, false))
+            remove(yKey(id, false))
+            remove(zKey(id, false))
+            remove(sKey(id, false))
         }
-        if (landscape != null || id in config.widgetOrder) {
-            val resolved = landscape ?: config.layoutOf(id, landscape = true)
-            this[xKey(id, true)] = resolved.position.x
-            this[yKey(id, true)] = resolved.position.y
-            this[zKey(id, true)] = resolved.zIndex
+        if (landscape != null) {
+            this[xKey(id, true)] = landscape.position.x
+            this[yKey(id, true)] = landscape.position.y
+            this[zKey(id, true)] = landscape.zIndex
+            this[sKey(id, true)] = landscape.normalizedScale
+        } else {
+            remove(xKey(id, true))
+            remove(yKey(id, true))
+            remove(zKey(id, true))
+            remove(sKey(id, true))
         }
     }
 }

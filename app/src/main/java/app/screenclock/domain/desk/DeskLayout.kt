@@ -1,5 +1,12 @@
 package app.screenclock.domain.desk
 
+const val DESK_SCALE_MIN: Float = 0.60f
+const val DESK_SCALE_MAX: Float = 1.50f
+const val DESK_SCALE_DEFAULT: Float = 1.00f
+
+fun normalizeDeskScale(value: Float?): Float =
+    value?.takeIf { it.isFinite() }?.coerceIn(DESK_SCALE_MIN, DESK_SCALE_MAX) ?: DESK_SCALE_DEFAULT
+
 /** Full-window ambient layer behind every desk widget. Dynamic scenes are first-class citizens. */
 enum class DeskBackgroundId {
     /** Looping silhouette character video scene (default dynamic backdrop). */
@@ -105,9 +112,12 @@ data class DeskPosition private constructor(val x: Float, val y: Float) {
 data class DeskWidgetLayout(
     val position: DeskPosition,
     val zIndex: Int = 0,
-)
+    val scale: Float = DESK_SCALE_DEFAULT,
+) {
+    val normalizedScale: Float get() = normalizeDeskScale(scale)
+}
 
-/** What the editor may change. Positions are per orientation; visibility and styles are shared. */
+/** What the editor may change. Positions and scales are per orientation; visibility and styles are shared. */
 data class DeskUserLayout(
     val portrait: Map<DeskWidgetId, DeskWidgetLayout>,
     val landscape: Map<DeskWidgetId, DeskWidgetLayout>,
@@ -115,7 +125,11 @@ data class DeskUserLayout(
 
 data class DeskConfig(
     val background: DeskBackgroundId = DeskBackgroundId.Portrait,
-    val widgetOrder: List<DeskWidgetId> = listOf(DeskWidgetId.Clock),
+    /**
+     * Weather is included by default so enabling Weather in Settings immediately shows it on the desk
+     * without requiring a separate edit-desk step. When Weather is off, live mode renders nothing.
+     */
+    val widgetOrder: List<DeskWidgetId> = listOf(DeskWidgetId.Clock, DeskWidgetId.Weather),
     val weatherStyle: WeatherWidgetStyle = WeatherWidgetStyle.Line,
     val layout: DeskUserLayout = DeskUserLayout(emptyMap(), emptyMap()),
     /** Selected curated online wallpaper ID when [background] is [DeskBackgroundId.OnlineWallpaper]. */
@@ -126,6 +140,8 @@ data class DeskConfig(
     val wallpaperIsVideo: Boolean = false,
     /** Whether still image wallpapers apply a gentle Ken Burns breathing motion. */
     val wallpaperMotion: Boolean = true,
+    /** Float Flip/Minimal/Tube clock cleanly over dynamic backdrops instead of an opaque black box. */
+    val clockTransparentBackdrop: Boolean = true,
 ) {
     fun hasWidget(id: DeskWidgetId): Boolean = id in widgetOrder
 
@@ -138,26 +154,32 @@ data class DeskConfig(
             DeskWidgetId.Clock -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.5f, 0.24f) else DeskPosition.of(0.5f, 0.22f),
                 zIndex = 0,
+                scale = DESK_SCALE_DEFAULT,
             )
             DeskWidgetId.Weather -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.20f, 0.80f) else DeskPosition.of(0.5f, 0.78f),
                 zIndex = 1,
+                scale = DESK_SCALE_DEFAULT,
             )
             DeskWidgetId.Pet -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.16f, 0.54f) else DeskPosition.of(0.18f, 0.64f),
                 zIndex = 2,
+                scale = DESK_SCALE_DEFAULT,
             )
             DeskWidgetId.Music -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.50f, 0.86f) else DeskPosition.of(0.50f, 0.89f),
                 zIndex = 3,
+                scale = DESK_SCALE_DEFAULT,
             )
             DeskWidgetId.AiBalance -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.84f, 0.24f) else DeskPosition.of(0.82f, 0.64f),
                 zIndex = 4,
+                scale = DESK_SCALE_DEFAULT,
             )
             DeskWidgetId.Voice -> DeskWidgetLayout(
                 position = if (landscape) DeskPosition.of(0.84f, 0.80f) else DeskPosition.of(0.82f, 0.89f),
                 zIndex = 5,
+                scale = DESK_SCALE_DEFAULT,
             )
         }
     }
@@ -170,7 +192,7 @@ data class DeskConfig(
 fun DeskConfig.toDraftState(): List<String> {
     fun Map<DeskWidgetId, DeskWidgetLayout>.encode(): String =
         entries.joinToString(";") { (id, layout) ->
-            "${id.key}:${layout.position.x}:${layout.position.y}:${layout.zIndex}"
+            "${id.key}:${layout.position.x}:${layout.position.y}:${layout.zIndex}:${layout.normalizedScale}"
         }
     return listOf(
         background.name,
@@ -182,19 +204,21 @@ fun DeskConfig.toDraftState(): List<String> {
         wallpaperFilePath.orEmpty(),
         wallpaperIsVideo.toString(),
         wallpaperMotion.toString(),
+        clockTransparentBackdrop.toString(),
     )
 }
 
 fun deskConfigFromDraftState(state: List<String>): DeskConfig? {
-    if (state.size != 5 && state.size != 9) return null
+    if (state.size !in listOf(5, 9, 10)) return null
     fun String.decode(): Map<DeskWidgetId, DeskWidgetLayout> =
         split(';').mapNotNull { part ->
             val fields = part.split(':')
-            if (fields.size != 4) return@mapNotNull null
+            if (fields.size != 4 && fields.size != 5) return@mapNotNull null
             val id = DeskWidgetId.fromKey(fields[0]) ?: return@mapNotNull null
             id to DeskWidgetLayout(
                 position = DeskPosition.of(fields[1].toFloatOrNull(), fields[2].toFloatOrNull()),
                 zIndex = fields[3].toIntOrNull() ?: 0,
+                scale = normalizeDeskScale(fields.getOrNull(4)?.toFloatOrNull()),
             )
         }.toMap()
     val widgets = state[1].split(',').mapNotNull(DeskWidgetId::fromKey).distinct()
@@ -207,5 +231,6 @@ fun deskConfigFromDraftState(state: List<String>): DeskConfig? {
         wallpaperFilePath = state.getOrNull(6)?.takeIf { it.isNotBlank() },
         wallpaperIsVideo = state.getOrNull(7)?.toBooleanStrictOrNull() ?: false,
         wallpaperMotion = state.getOrNull(8)?.toBooleanStrictOrNull() ?: true,
+        clockTransparentBackdrop = state.getOrNull(9)?.toBooleanStrictOrNull() ?: true,
     )
 }

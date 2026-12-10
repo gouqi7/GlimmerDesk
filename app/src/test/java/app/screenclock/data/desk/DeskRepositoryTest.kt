@@ -12,6 +12,7 @@ import app.screenclock.domain.desk.DeskWidgetId
 import app.screenclock.domain.desk.DeskWidgetLayout
 import app.screenclock.domain.desk.WeatherWidgetStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DeskRepositoryTest {
@@ -25,16 +26,19 @@ class DeskRepositoryTest {
     private val legacyLandscapeY = floatPreferencesKey("portrait_clock_landscape_y")
     private val clockPortraitX = floatPreferencesKey("desk_clock_portrait_x")
     private val clockPortraitY = floatPreferencesKey("desk_clock_portrait_y")
+    private val clockPortraitS = floatPreferencesKey("desk_clock_portrait_s")
     private val clockLandscapeX = floatPreferencesKey("desk_clock_landscape_x")
     private val weatherPortraitX = floatPreferencesKey("desk_weather_portrait_x")
     private val petPortraitX = floatPreferencesKey("desk_pet_portrait_x")
     private val voiceLandscapeY = floatPreferencesKey("desk_voice_landscape_y")
+    private val voiceLandscapeS = floatPreferencesKey("desk_voice_landscape_s")
 
     @Test
-    fun emptyPreferencesGiveTheDefaultDynamicDesk() {
+    fun emptyPreferencesGiveTheDefaultDynamicDeskWithClockAndWeather() {
         val desk = mutablePreferencesOf().toDeskConfig()
         assertEquals(DeskConfig(), desk)
         assertEquals(DeskBackgroundId.Portrait, desk.background)
+        assertEquals(listOf(DeskWidgetId.Clock, DeskWidgetId.Weather), desk.widgetOrder)
     }
 
     @Test
@@ -53,7 +57,7 @@ class DeskRepositoryTest {
     }
 
     @Test
-    fun storedLayoutRoundTripsActiveAndReservedSlots() {
+    fun storedLayoutRoundTripsScaleTransparencyActiveAndReservedSlots() {
         val prefs = mutablePreferencesOf()
         val desk = DeskConfig(
             background = DeskBackgroundId.OnlineWallpaper,
@@ -63,29 +67,34 @@ class DeskRepositoryTest {
             wallpaperFilePath = "/tmp/curated_nasa_aurora_iss.jpg",
             wallpaperIsVideo = false,
             wallpaperMotion = true,
+            clockTransparentBackdrop = false,
             layout = DeskUserLayout(
                 portrait = mapOf(
-                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.2f, 0.4f), zIndex = 0),
-                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.6f, 0.9f), zIndex = 1),
-                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.15f, 0.65f), zIndex = 2),
-                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.82f, 0.88f), zIndex = 5),
+                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.2f, 0.4f), zIndex = 0, scale = 1.25f),
+                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.6f, 0.9f), zIndex = 1, scale = 0.85f),
+                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.15f, 0.65f), zIndex = 2, scale = 1.1f),
+                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.82f, 0.88f), zIndex = 5, scale = 0.9f),
                 ),
                 landscape = mapOf(
-                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.7f, 0.3f), zIndex = 1),
-                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.5f, 0.1f), zIndex = 0),
-                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.18f, 0.55f), zIndex = 2),
-                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.84f, 0.77f), zIndex = 5),
+                    DeskWidgetId.Clock to DeskWidgetLayout(DeskPosition.of(0.7f, 0.3f), zIndex = 1, scale = 0.95f),
+                    DeskWidgetId.Weather to DeskWidgetLayout(DeskPosition.of(0.5f, 0.1f), zIndex = 0, scale = 1.15f),
+                    DeskWidgetId.Pet to DeskWidgetLayout(DeskPosition.of(0.18f, 0.55f), zIndex = 2, scale = 1.0f),
+                    DeskWidgetId.Voice to DeskWidgetLayout(DeskPosition.of(0.84f, 0.77f), zIndex = 5, scale = 1.3f),
                 ),
             ),
         )
         prefs.writeDesk(desk)
-        assertEquals(desk, prefs.toDeskConfig())
-        assertEquals(3, prefs[versionKey])
+        val restored = prefs.toDeskConfig()
+        assertEquals(desk, restored)
+        assertFalse(restored.clockTransparentBackdrop)
+        assertEquals(4, prefs[versionKey])
         assertEquals(0.2f, prefs[clockPortraitX])
+        assertEquals(1.25f, prefs[clockPortraitS])
         assertEquals(0.7f, prefs[clockLandscapeX])
         assertEquals(0.6f, prefs[weatherPortraitX])
         assertEquals(0.15f, prefs[petPortraitX])
         assertEquals(0.77f, prefs[voiceLandscapeY])
+        assertEquals(1.3f, prefs[voiceLandscapeS])
     }
 
     @Test
@@ -101,12 +110,13 @@ class DeskRepositoryTest {
         val desk = prefs.toDeskConfig()
         assertEquals(DeskBackgroundId.Ink, desk.background)
         assertEquals(DeskPosition.of(0.4f, 0.5f), desk.layoutOf(DeskWidgetId.Clock, landscape = false).position)
+        assertEquals(1.0f, desk.layoutOf(DeskWidgetId.Clock, landscape = false).normalizedScale, 0.0001f)
     }
 
     @Test
     fun reservedKeysArePreservedWhileUnknownKeysAreDropped() {
         val prefs = mutablePreferencesOf(
-            versionKey to 2,
+            versionKey to 4,
             widgetsKey to "pet,weather,ai_balance,unknown",
         )
         assertEquals(
@@ -114,7 +124,7 @@ class DeskRepositoryTest {
             prefs.toDeskConfig().widgetOrder,
         )
 
-        val blank = mutablePreferencesOf(versionKey to 2)
-        assertEquals(listOf(DeskWidgetId.Clock), blank.toDeskConfig().widgetOrder)
+        val blank = mutablePreferencesOf(versionKey to 4)
+        assertEquals(listOf(DeskWidgetId.Clock, DeskWidgetId.Weather), blank.toDeskConfig().widgetOrder)
     }
 }

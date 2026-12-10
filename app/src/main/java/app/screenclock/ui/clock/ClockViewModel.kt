@@ -53,6 +53,8 @@ import app.screenclock.domain.burnin.BurnInPreferences
 import app.screenclock.domain.burnin.ScreensaverTheme
 import app.screenclock.domain.desk.CuratedWallpaper
 import app.screenclock.domain.desk.DeskConfig
+import app.screenclock.domain.desk.DeskWidgetId
+import app.screenclock.domain.desk.withWidget
 import app.screenclock.domain.focus.FocusMode
 import app.screenclock.domain.occasion.CeremonyFace
 import app.screenclock.domain.occasion.CeremonyLook
@@ -61,6 +63,7 @@ import app.screenclock.domain.occasion.OccasionDraft
 import app.screenclock.domain.occasion.OccasionRow
 import app.screenclock.domain.presence.PresenceSnapshot
 import app.screenclock.domain.presence.PresenceTimeout
+import app.screenclock.domain.settings.SettingsPage as SettingsSubPage
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
@@ -155,6 +158,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     private val destinationState = MutableStateFlow(AppDestination.Clock)
     val destination: StateFlow<AppDestination> = destinationState.asStateFlow()
 
+    private val settingsStartPageState = MutableStateFlow(SettingsSubPage.Home)
+    val settingsStartPage: StateFlow<SettingsSubPage> = settingsStartPageState.asStateFlow()
+
+    private val deskEditingState = MutableStateFlow(false)
+    /** True while the user is editing the desk; pauses burn-in and presence auto-dim. */
+    val deskEditing: StateFlow<Boolean> = deskEditingState.asStateFlow()
+
     private val wallClockGenerationState = MutableStateFlow(0)
     val wallClockGeneration: StateFlow<Int> = wallClockGenerationState.asStateFlow()
 
@@ -213,6 +223,18 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onUserPresenceWake() {
         presenceWakeState.value = presenceWakeState.value + 1
+    }
+
+    fun setDeskEditing(editing: Boolean) {
+        if (deskEditingState.value == editing) return
+        deskEditingState.value = editing
+        if (editing) {
+            onUserPresenceWake()
+            burnInController.onContact()
+            burnInController.setPagePaused(true)
+        } else if (destinationState.value == AppDestination.Clock) {
+            burnInController.setPagePaused(false)
+        }
     }
 
     fun saveDesk(config: DeskConfig) {
@@ -377,7 +399,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openSettings() {
+    fun openSettings(initialPage: SettingsSubPage = SettingsSubPage.Home) {
+        setDeskEditing(false)
+        settingsStartPageState.value = initialPage
         burnInController.onContact()
         burnInController.setPagePaused(true)
         chromeState.value = ChromeState()
@@ -385,6 +409,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeSettings() {
+        settingsStartPageState.value = SettingsSubPage.Home
         leaveBlockingPage()
     }
 
@@ -580,7 +605,13 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launchPersisting { settingsRepository.setPresenceTimeout(timeout) }
     }
 
-    fun setWeatherEnabled(enabled: Boolean) = weatherController.setEnabled(enabled)
+    fun setWeatherEnabled(enabled: Boolean) {
+        weatherController.setEnabled(enabled)
+        // Ensure the Weather desk widget is active as soon as the user enables Weather in Settings.
+        if (enabled && !desk.value.hasWidget(DeskWidgetId.Weather)) {
+            saveDesk(desk.value.withWidget(DeskWidgetId.Weather, enabled = true))
+        }
+    }
 
     fun setUseLocation(enabled: Boolean) = weatherController.setUseLocation(enabled)
 

@@ -1,8 +1,10 @@
 package app.screenclock.ui.desk
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -39,10 +44,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.screenclock.R
+import app.screenclock.domain.desk.DESK_SCALE_MAX
+import app.screenclock.domain.desk.DESK_SCALE_MIN
 import app.screenclock.domain.desk.DeskPosition
 import app.screenclock.domain.desk.DeskWidgetId
 import app.screenclock.domain.desk.DeskWidgetLayout
 import app.screenclock.domain.desk.WeatherWidgetStyle
+import app.screenclock.domain.desk.normalizeDeskScale
 import app.screenclock.domain.time.ClockThemeId
 import app.screenclock.domain.time.ColorwayId
 import app.screenclock.domain.time.DatePosition
@@ -53,6 +61,8 @@ import app.screenclock.ui.GlassDarkBorder
 import app.screenclock.ui.theme.ThemedClock
 import app.screenclock.ui.theme.weather.WeatherLine
 import kotlin.math.roundToInt
+
+private val GlimmerGold = Color(0xFFF6D28B)
 
 /** Everything one frame needs; the shell assembles it, the widget only draws. */
 internal data class DeskWidgetModel(
@@ -67,12 +77,18 @@ internal data class DeskWidgetModel(
     val expanded: Boolean,
     val animate: Boolean,
     val weatherStyle: WeatherWidgetStyle,
+    val weatherEnabled: Boolean,
     val cityLabel: String?,
+    val clockTransparentBackdrop: Boolean,
+    val dynamicBackground: Boolean,
     val widgetOrder: List<DeskWidgetId>,
     val layouts: Map<DeskWidgetId, DeskWidgetLayout>,
     val landscape: Boolean,
     val editing: Boolean,
+    val selectedWidget: DeskWidgetId?,
+    val onSelect: ((DeskWidgetId) -> Unit)?,
     val onMove: ((DeskWidgetId, DeskPosition) -> Unit)?,
+    val onResize: ((DeskWidgetId, Float) -> Unit)?,
     val onOccasionClick: (() -> Unit)?,
 )
 
@@ -94,40 +110,50 @@ internal fun deskWidgetReservedHintRes(id: DeskWidgetId): Int = when (id) {
 }
 
 /**
- * One widget is a movable frame positioned by the centre fraction of the free area.
- * [onMove] is null outside edit mode, which also removes drag and move actions.
+ * One widget is a movable and resizable frame positioned by the centre fraction of the free area.
+ * Outside edit mode all drag/resize handles are removed so normal interaction stays crisp.
  */
 @Composable
 internal fun DeskWidget(
     id: DeskWidgetId,
     layout: DeskWidgetLayout,
     editing: Boolean,
+    selected: Boolean,
     landscape: Boolean,
+    onSelect: (() -> Unit)?,
     onMove: ((DeskPosition) -> Unit)?,
+    onResize: ((Float) -> Unit)?,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable (scale: Float) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
         val inset = 12.dp
-        val freeWidth = (maxWidth - inset * 2).coerceAtLeast(0.dp)
-        val freeHeight = (maxHeight - inset * 2).coerceAtLeast(0.dp)
-        val width = when (id) {
-            DeskWidgetId.Clock -> minOf(freeWidth * if (landscape) 0.60f else 0.86f, 640.dp)
-            DeskWidgetId.Weather -> minOf(freeWidth * if (landscape) 0.56f else 0.84f, 360.dp)
-            DeskWidgetId.Pet -> minOf(freeWidth * if (landscape) 0.28f else 0.44f, 190.dp)
-            DeskWidgetId.Music -> minOf(freeWidth * if (landscape) 0.44f else 0.78f, 320.dp)
-            DeskWidgetId.AiBalance -> minOf(freeWidth * if (landscape) 0.30f else 0.46f, 220.dp)
-            DeskWidgetId.Voice -> minOf(freeWidth * if (landscape) 0.30f else 0.46f, 220.dp)
+        val freeWidth = (maxWidth - inset * 2).coerceAtLeast(48.dp)
+        val freeHeight = (maxHeight - inset * 2).coerceAtLeast(48.dp)
+        val scale = layout.normalizedScale
+
+        val baseWidth = when (id) {
+            DeskWidgetId.Clock -> minOf(freeWidth * if (landscape) 0.58f else 0.84f, 580.dp)
+            DeskWidgetId.Weather -> minOf(freeWidth * if (landscape) 0.46f else 0.78f, 320.dp)
+            DeskWidgetId.Pet -> minOf(freeWidth * if (landscape) 0.26f else 0.42f, 184.dp)
+            DeskWidgetId.Music -> minOf(freeWidth * if (landscape) 0.42f else 0.74f, 300.dp)
+            DeskWidgetId.AiBalance -> minOf(freeWidth * if (landscape) 0.28f else 0.44f, 210.dp)
+            DeskWidgetId.Voice -> minOf(freeWidth * if (landscape) 0.28f else 0.44f, 210.dp)
         }
-        val height = when (id) {
-            DeskWidgetId.Clock -> minOf(freeHeight * if (landscape) 0.60f else 0.46f, width * 0.52f)
-            DeskWidgetId.Weather -> 64.dp
+        val baseHeight = when (id) {
+            DeskWidgetId.Clock -> minOf(freeHeight * if (landscape) 0.54f else 0.40f, baseWidth * 0.50f)
+            DeskWidgetId.Weather -> 66.dp
             DeskWidgetId.Pet -> 104.dp
-            DeskWidgetId.Music -> 72.dp
-            DeskWidgetId.AiBalance -> 76.dp
-            DeskWidgetId.Voice -> 72.dp
+            DeskWidgetId.Music -> 74.dp
+            DeskWidgetId.AiBalance -> 78.dp
+            DeskWidgetId.Voice -> 74.dp
         }
+        val width = (baseWidth * scale).coerceIn(minOf(110.dp, freeWidth), freeWidth)
+        val height = (baseHeight * scale).coerceIn(minOf(48.dp, freeHeight), freeHeight)
+        val baseWidthPx = with(density) { baseWidth.toPx() }.coerceAtLeast(1f)
+        val baseHeightPx = with(density) { baseHeight.toPx() }.coerceAtLeast(1f)
+
         val travelX = with(density) { (freeWidth - width).toPx() }.coerceAtLeast(1f)
         val travelY = with(density) { (freeHeight - height).toPx() }.coerceAtLeast(1f)
         val insetPx = with(density) { inset.roundToPx() }
@@ -137,15 +163,30 @@ internal fun DeskWidget(
         val rightLabel = stringResource(R.string.desk_move_right)
         val upLabel = stringResource(R.string.desk_move_up)
         val downLabel = stringResource(R.string.desk_move_down)
+
         val lastPosition by rememberUpdatedState(position)
+        val lastScale by rememberUpdatedState(scale)
+        val lastSelect by rememberUpdatedState(onSelect)
         val lastMove by rememberUpdatedState(onMove)
+        val lastResize by rememberUpdatedState(onResize)
+
+        val tapToSelect = if (!editing || onSelect == null) {
+            Modifier
+        } else {
+            Modifier.pointerInput(id) {
+                detectTapGestures(onTap = { lastSelect?.invoke() })
+            }
+        }
         val drag = if (onMove == null) {
             Modifier
         } else {
-            Modifier.pointerInput(travelX, travelY) {
+            Modifier.pointerInput(id, travelX, travelY) {
                 var dragged = lastPosition
                 detectDragGestures(
-                    onDragStart = { dragged = lastPosition },
+                    onDragStart = {
+                        lastSelect?.invoke()
+                        dragged = lastPosition
+                    },
                     onDrag = { change, delta ->
                         change.consume()
                         dragged = dragged.movedBy(delta.x, delta.y, travelX, travelY)
@@ -172,6 +213,12 @@ internal fun DeskWidget(
                 },
             )
         }
+        val borderColor = when {
+            !editing -> Color.Transparent
+            selected -> GlimmerGold
+            id.isReserved -> GlimmerGold.copy(alpha = 0.45f)
+            else -> GlassDarkBorder.copy(alpha = 0.72f)
+        }
         Box(
             Modifier
                 .absoluteOffset {
@@ -186,13 +233,14 @@ internal fun DeskWidget(
                     contentDescription = label
                     if (actions.isNotEmpty()) customActions = actions
                 }
+                .then(tapToSelect)
                 .then(drag)
                 .then(
                     if (editing) {
                         Modifier.border(
-                            width = 1.dp,
-                            color = if (id.isReserved) Color(0x99F4C874) else GlassDarkBorder,
-                            shape = RoundedCornerShape(18.dp),
+                            width = if (selected) 1.8.dp else 1.dp,
+                            color = borderColor,
+                            shape = RoundedCornerShape(20.dp),
                         )
                     } else {
                         Modifier
@@ -201,19 +249,106 @@ internal fun DeskWidget(
                 .padding(if (editing) 2.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
-            content()
+            content(scale)
+
+            // Active selection badge (top-start) and drag-to-resize handle (bottom-end).
+            if (editing && selected) {
+                Text(
+                    text = "$label · ${(scale * 100).roundToInt()}%",
+                    color = Color(0xFF0E1424),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(GlimmerGold)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                if (onResize != null) {
+                    ResizeCornerHandle(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .testTag("desk-resize-${id.key}")
+                            .pointerInput(id, baseWidthPx, baseHeightPx) {
+                                var runningScale = lastScale
+                                detectDragGestures(
+                                    onDragStart = {
+                                        lastSelect?.invoke()
+                                        runningScale = lastScale
+                                    },
+                                    onDrag = { change, delta ->
+                                        change.consume()
+                                        val ds = ((delta.x / baseWidthPx) + (delta.y / baseHeightPx)) * 0.65f
+                                        runningScale = normalizeDeskScale(
+                                            (runningScale + ds).coerceIn(DESK_SCALE_MIN, DESK_SCALE_MAX),
+                                        )
+                                        lastResize?.invoke(runningScale)
+                                    },
+                                )
+                            },
+                    )
+                }
+            }
         }
     }
 }
 
-/** The clock keeps its selected face style inside a clean rounded desk card. */
+@Composable
+private fun ResizeCornerHandle(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(GlimmerGold)
+            .border(1.5.dp, Color(0xFF0E1424), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(12.dp)) {
+            val ink = Color(0xFF0E1424)
+            drawLine(
+                color = ink,
+                start = Offset(2f, 2f),
+                end = Offset(size.width - 2f, size.height - 2f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = ink,
+                start = Offset(size.width - 2f, size.height - 2f),
+                end = Offset(size.width - 7f, size.height - 2f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = ink,
+                start = Offset(size.width - 2f, size.height - 2f),
+                end = Offset(size.width - 2f, size.height - 7f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** The clock floats transparently over dynamic backgrounds by default, or sits inside a sleek glass card. */
 @Composable
 private fun DeskClockCard(model: DeskWidgetModel) {
-    Box(
+    val floatTransparent = model.clockTransparentBackdrop && model.dynamicBackground
+    val shape = RoundedCornerShape(20.dp)
+    val glassBackdrop = if (floatTransparent && (model.theme == ClockThemeId.Flip || model.theme == ClockThemeId.Minimal || model.theme == ClockThemeId.Tube)) {
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(20.dp)),
-    ) {
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.22f))
+    } else {
+        Modifier
+            .fillMaxSize()
+            .clip(shape)
+    }
+    Box(modifier = glassBackdrop) {
         ThemedClock(
             theme = model.theme,
             colorway = model.colorway,
@@ -226,40 +361,50 @@ private fun DeskClockCard(model: DeskWidgetModel) {
             datePosition = model.datePosition,
             digitSize = model.digitSize,
             onOccasionClick = model.onOccasionClick,
+            transparentBackdrop = floatTransparent,
             modifier = Modifier.fillMaxSize(),
         )
     }
 }
 
 @Composable
-private fun DeskWeatherCard(model: DeskWidgetModel) {
+private fun DeskWeatherCard(model: DeskWidgetModel, scale: Float) {
     val hasData = !model.weatherLine.isNullOrBlank() || !model.cityLabel.isNullOrBlank()
     if (!hasData && !model.editing) return
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier
-            .widthIn(max = 360.dp)
+            .fillMaxSize()
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.54f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(Color(0x960E1526))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .padding(horizontal = (12f * scale).dp.coerceIn(8.dp, 22.dp), vertical = (7f * scale).dp.coerceIn(5.dp, 14.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        val line = model.weatherLine ?: stringResource(R.string.desk_widget_weather)
+        val line = model.weatherLine ?: if (!model.weatherEnabled) {
+            stringResource(R.string.desk_weather_placeholder_off)
+        } else {
+            stringResource(R.string.desk_widget_weather)
+        }
+        val mainSize = (15f * scale).coerceIn(11f, 24f).sp
+        val subSize = (11.5f * scale).coerceIn(9.5f, 17f).sp
         when (model.weatherStyle) {
             WeatherWidgetStyle.Line -> WeatherLine(
                 text = line,
                 color = FaceBright,
-                maxWidth = 320.dp,
+                maxWidth = 360.dp,
+                size = mainSize,
             )
             WeatherWidgetStyle.Card -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                WeatherLine(text = line, color = FaceBright, maxWidth = 320.dp)
+                WeatherLine(text = line, color = FaceBright, maxWidth = 360.dp, size = mainSize)
                 if (!model.cityLabel.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = model.cityLabel,
                         color = FaceBright.copy(alpha = 0.78f),
-                        fontSize = 12.sp,
+                        fontSize = subSize,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -272,14 +417,14 @@ private fun DeskWeatherCard(model: DeskWidgetModel) {
  * pre-plan where Pet / Music / AI Balance / Xiaozhi Voice will live once activated.
  */
 @Composable
-private fun DeskReservedSlotCard(id: DeskWidgetId) {
-    val shape = RoundedCornerShape(16.dp)
+private fun DeskReservedSlotCard(id: DeskWidgetId, scale: Float) {
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .clip(shape)
-            .background(Color(0xB811192A))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(Color(0xBD101829))
+            .padding(horizontal = (10f * scale).dp.coerceIn(8.dp, 20.dp), vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -290,15 +435,15 @@ private fun DeskReservedSlotCard(id: DeskWidgetId) {
             Text(
                 text = stringResource(deskWidgetTitleRes(id)),
                 color = FaceBright,
-                fontSize = 13.sp,
+                fontSize = (13f * scale).coerceIn(11f, 19f).sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.desk_reserved_badge),
-                color = Color(0xFFF6D28B),
-                fontSize = 10.sp,
+                color = GlimmerGold,
+                fontSize = (10f * scale).coerceIn(9f, 13f).sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0x33F6D28B))
@@ -309,7 +454,7 @@ private fun DeskReservedSlotCard(id: DeskWidgetId) {
         Text(
             text = stringResource(deskWidgetReservedHintRes(id)),
             color = FaceBright.copy(alpha = 0.68f),
-            fontSize = 11.sp,
+            fontSize = (11f * scale).coerceIn(9.5f, 15f).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -327,23 +472,25 @@ internal fun DeskWidgets(
             .mapNotNull { id -> model.layouts[id]?.let { id to it } }
             .sortedBy { it.second.zIndex }
         for ((id, layout) in ordered) {
-            // Reserved slots only render in edit mode so the live ambient desk stays uncluttered.
             if (id.isReserved && !model.editing) continue
             DeskWidget(
                 id = id,
                 layout = layout,
                 editing = model.editing,
+                selected = model.selectedWidget == id,
                 landscape = model.landscape,
+                onSelect = model.onSelect?.let { select -> { select(id) } },
                 onMove = model.onMove?.let { move -> { position -> move(id, position) } },
-            ) {
+                onResize = model.onResize?.let { resize -> { scale -> resize(id, scale) } },
+            ) { scale ->
                 when (id) {
                     DeskWidgetId.Clock -> DeskClockCard(model)
-                    DeskWidgetId.Weather -> DeskWeatherCard(model)
+                    DeskWidgetId.Weather -> DeskWeatherCard(model, scale)
                     DeskWidgetId.Pet,
                     DeskWidgetId.Music,
                     DeskWidgetId.AiBalance,
                     DeskWidgetId.Voice,
-                    -> DeskReservedSlotCard(id)
+                    -> DeskReservedSlotCard(id, scale)
                 }
             }
         }
