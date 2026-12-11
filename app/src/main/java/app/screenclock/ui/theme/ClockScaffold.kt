@@ -137,10 +137,11 @@ internal fun ClockScaffold(
             0.dp
         }
         val availHeight = (maxHeight - dateBlock - footerBlock - gapBlock - meridiemBlock).coerceAtLeast(1.dp)
+        val scaleGuard = layoutPrefs.digitSize.factor.coerceAtLeast(1f)
         val stacked = clockStacked(maxWidth.value, maxHeight.value)
         val layout = flapLayout(
-            width = maxWidth.value.coerceAtLeast(1f),
-            height = availHeight.value,
+            width = (maxWidth.value / scaleGuard).coerceAtLeast(1f),
+            height = (availHeight.value / scaleGuard).coerceAtLeast(1f),
             stacked = stacked,
             reserveSide = side.value,
         )

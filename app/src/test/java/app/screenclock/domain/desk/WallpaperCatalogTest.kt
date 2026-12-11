@@ -28,6 +28,10 @@ class WallpaperCatalogTest {
         assertTrue(validateOnlineWallpaperUrl("https://127.0.0.1/a.png").isFailure)
         assertTrue(validateOnlineWallpaperUrl("https://192.168.1.2/a.mp4").isFailure)
         assertTrue(validateOnlineWallpaperUrl("https://10.0.0.5/a.jpg").isFailure)
+        assertTrue(validateOnlineWallpaperUrl("https://172.16.0.1/a.jpg").isFailure)
+        assertTrue(validateOnlineWallpaperUrl("https://169.254.169.254/latest/meta-data").isFailure)
+        assertTrue(validateOnlineWallpaperUrl("https://[::1]/a.png").isFailure)
+        assertTrue(validateOnlineWallpaperUrl("https://user:pass@example.com/a.jpg").isFailure)
 
         val img = validateOnlineWallpaperUrl("https://images-assets.nasa.gov/image/PIA25433/PIA25433~medium.jpg")
         assertTrue(img.isSuccess)

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,7 +28,7 @@ import app.screenclock.domain.presence.PresenceTimeout
 
 /**
  * Runs local front-camera presence sensing while the desk is resumed.
- * Frames are analyzed on the camera executor and discarded immediately after extracting a 16x12 luma grid.
+ * Resets the spatial baseline when screen rotation changes so flipped camera geometry never causes false locks.
  */
 @Composable
 internal fun frontCameraPresenceEffect(
@@ -61,13 +62,25 @@ private fun activeFrontCameraPresence(
 
     val detectorLock = remember { Any() }
     val detector = remember { PresenceDetector(PresenceConfig(absentTimeoutMillis = timeout.millis)) }
+    val initialWakeGen = remember { mutableIntStateOf(wakeGeneration) }
+
     SideEffect {
         synchronized(detectorLock) {
             detector.updateConfig(PresenceConfig(absentTimeoutMillis = timeout.millis))
         }
     }
+
+    // Recalibrate spatial 16x12 baseline whenever the device rotates.
+    LaunchedEffect(rotation) {
+        synchronized(detectorLock) {
+            detector.reset()
+        }
+    }
+
+    // Only react to NEW user taps while this effect is mounted, avoiding stale wake counts from other pages.
     LaunchedEffect(wakeGeneration) {
-        if (wakeGeneration > 0) {
+        if (wakeGeneration != initialWakeGen.intValue) {
+            initialWakeGen.intValue = wakeGeneration
             val snapshot = synchronized(detectorLock) {
                 detector.onUserInteraction(SystemClock.elapsedRealtime())
             }

@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,10 +76,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.screenclock.R
+import app.screenclock.controller.AiBalanceNotice
 import app.screenclock.controller.WeatherNotice
 import app.screenclock.data.camera.hasCameraPermission
 import app.screenclock.data.camera.hasFrontCamera
 import app.screenclock.data.update.UpdateChecker
+import app.screenclock.domain.ai.formatTokenCount
+import app.screenclock.domain.ai.parseQuotaInput
 import app.screenclock.domain.burnin.IDLE_MAX_MILLIS
 import app.screenclock.domain.burnin.IDLE_MIN_MILLIS
 import app.screenclock.domain.burnin.RUN_MAX_MILLIS
@@ -110,6 +114,7 @@ import app.screenclock.domain.weather.formatUpdatedAt
 import app.screenclock.ui.AppIcon
 import app.screenclock.ui.AppIconKind
 import app.screenclock.ui.UiPalette
+import app.screenclock.ui.desk.AiTokenSparkline
 import app.screenclock.ui.glassPressable
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -149,6 +154,7 @@ internal fun SubPage(
                 app.screenclock.domain.settings.SettingsPage.Display -> DisplayPage(ui, actions, palette, highlight, onHighlightShown)
                 app.screenclock.domain.settings.SettingsPage.Layout -> LayoutPage(ui, actions, palette, highlight, onHighlightShown)
                 app.screenclock.domain.settings.SettingsPage.Weather -> WeatherPage(ui, actions, palette, highlight, onHighlightShown)
+                app.screenclock.domain.settings.SettingsPage.AiBalance -> AiBalancePage(ui, actions, palette, highlight, onHighlightShown)
                 app.screenclock.domain.settings.SettingsPage.BurnIn -> BurnInPage(ui, actions, palette, onJump, highlight, onHighlightShown)
                 app.screenclock.domain.settings.SettingsPage.Night -> NightPage(
                     ui = ui,
@@ -226,7 +232,7 @@ private fun ThemePage(
  */
 @Composable
 internal fun rememberThemePreviewStage(): Int {
-    var ready by remember { mutableStateOf(0) }
+    var ready by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         while (ready < showcasedThemes.size) {
@@ -706,6 +712,261 @@ private fun WeatherStatus(ui: SettingsUi, actions: SettingsActions, palette: UiP
             color = palette.on3,
             fontSize = 14.sp,
         )
+    }
+}
+
+// ───────────────────────── ai balance ─────────────────────────
+
+@Composable
+private fun AiBalancePage(
+    ui: SettingsUi,
+    actions: SettingsActions,
+    palette: UiPalette,
+    highlight: String?,
+    onHighlightShown: () -> Unit,
+) {
+    val prefs = ui.aiBalance
+    val panel = ui.aiBalancePanel
+    val cache = prefs.cache
+    var urlDraft by rememberSaveable(prefs.baseUrl) { mutableStateOf(prefs.baseUrl) }
+    var passwordDraft by rememberSaveable(prefs.password) { mutableStateOf(prefs.password) }
+    var quotaDraft by rememberSaveable(prefs.tokenQuota) {
+        mutableStateOf(prefs.tokenQuota?.toString().orEmpty())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        HighlightTarget(palette, "aibalance", highlight, onHighlightShown) {
+            SwitchTile(
+                palette = palette,
+                label = stringResource(R.string.ai_balance_enable),
+                checked = prefs.enabled,
+                onCheckedChange = actions.onAiBalanceEnabled,
+                first = true,
+                last = !prefs.enabled,
+                note = stringResource(R.string.ai_balance_enable_desc),
+            )
+        }
+        if (!prefs.enabled) {
+            NoteTile(
+                palette = palette,
+                title = stringResource(R.string.section_ai_balance),
+                note = stringResource(R.string.page_ai_balance_desc),
+                first = false,
+                last = true,
+            )
+            return
+        }
+
+        // Live preview card when usage data has been fetched.
+        if (cache != null) {
+            Tile(palette = palette, first = false, last = false, minHeight = 0.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = cache.remainingTokens?.let {
+                                stringResource(R.string.ai_balance_remaining_value, formatTokenCount(it))
+                            } ?: stringResource(R.string.ai_balance_used_value, formatTokenCount(cache.totalTokens)),
+                            color = palette.on,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.ai_balance_stats_line,
+                                formatTokenCount(cache.totalTokens),
+                                cache.totalRequests,
+                                formatUpdatedAt(cache.fetchedAtEpochMillis, ZoneId.systemDefault()),
+                            ),
+                            color = palette.on3,
+                            fontSize = 12.5.sp,
+                        )
+                    }
+                    TextButton(
+                        onClick = actions.onRefreshAiBalance,
+                        enabled = !panel.busy,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_balance_refresh_now),
+                            color = palette.accent,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+                if (cache.hourlyTokens.size >= 2) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF0D1321))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        AiTokenSparkline(
+                            points = cache.hourlyTokens,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.ai_balance_trend_caption, cache.hourlyTokens.size),
+                        color = palette.on3,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+
+        // Management Center URL, Password, and optional Token Quota.
+        Tile(palette = palette, first = false, last = true, minHeight = 0.dp) {
+            val shape = RoundedCornerShape(14.dp)
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = palette.on,
+                unfocusedTextColor = palette.on,
+                focusedBorderColor = palette.accent,
+                unfocusedBorderColor = palette.outline.copy(alpha = 0.5f),
+                cursorColor = palette.accent,
+            )
+            Text(
+                text = stringResource(R.string.ai_balance_url_label),
+                color = palette.on2,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = urlDraft,
+                onValueChange = { urlDraft = it.take(200) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = TextStyle(color = palette.on, fontSize = 15.sp),
+                shape = shape,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.ai_balance_url_hint),
+                        color = palette.on3,
+                        fontSize = 14.sp,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                colors = fieldColors,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.ai_balance_password_label),
+                color = palette.on2,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = passwordDraft,
+                onValueChange = { passwordDraft = it.take(160) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = TextStyle(color = palette.on, fontSize = 15.sp),
+                shape = shape,
+                visualTransformation = PasswordVisualTransformation(),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.ai_balance_password_hint),
+                        color = palette.on3,
+                        fontSize = 14.sp,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                colors = fieldColors,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.ai_balance_quota_label),
+                color = palette.on2,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = quotaDraft,
+                onValueChange = { quotaDraft = it.take(24) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = TextStyle(color = palette.on, fontSize = 15.sp),
+                shape = shape,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.ai_balance_quota_hint),
+                        color = palette.on3,
+                        fontSize = 14.sp,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        actions.onSaveAiBalance(urlDraft, passwordDraft, parseQuotaInput(quotaDraft))
+                    },
+                ),
+                colors = fieldColors,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.accent)
+                        .clickable(enabled = !panel.busy) {
+                            actions.onSaveAiBalance(urlDraft, passwordDraft, parseQuotaInput(quotaDraft))
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (panel.busy) R.string.ai_balance_testing else R.string.ai_balance_save_test,
+                        ),
+                        color = palette.backdropTop,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (prefs.isConfigured) {
+                    TextButton(onClick = actions.onClearAiBalance, enabled = !panel.busy) {
+                        Text(
+                            text = stringResource(R.string.ai_balance_clear),
+                            color = palette.on3,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+            val noticeText = when (panel.notice) {
+                AiBalanceNotice.InvalidUrl -> stringResource(R.string.ai_balance_notice_invalid_url)
+                AiBalanceNotice.NeedPassword -> stringResource(R.string.ai_balance_notice_need_password)
+                AiBalanceNotice.AuthFailed -> stringResource(R.string.ai_balance_notice_auth_failed)
+                AiBalanceNotice.Unavailable -> panel.detail?.takeIf { it.isNotBlank() }?.let {
+                    stringResource(R.string.ai_balance_notice_unavailable_detail, it)
+                } ?: stringResource(R.string.ai_balance_notice_unavailable)
+                AiBalanceNotice.Success -> stringResource(R.string.ai_balance_notice_success)
+                AiBalanceNotice.None -> null
+            }
+            if (noticeText != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = noticeText,
+                    color = if (panel.notice == AiBalanceNotice.Success) palette.accent else palette.warn,
+                    fontSize = 13.5.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
     }
 }
 
@@ -1306,11 +1567,22 @@ private fun AboutPage(ui: SettingsUi, palette: UiPalette) {
         Spacer(Modifier.height(20.dp))
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        UpdateCheckTile(
+            currentVersion = ui.version,
+            palette = palette,
+            first = true,
+            last = false,
+        )
+        LinkTile(
+            palette = palette,
+            label = stringResource(R.string.about_github),
+            onClick = { openLink(context, "https://github.com/gouqi7/GlimmerDesk") },
+        )
         NoteTile(
             palette = palette,
             title = stringResource(R.string.about_upgrade_note_title),
             note = stringResource(R.string.about_upgrade_note_body),
-            first = true,
+            first = false,
             last = true,
         )
     }

@@ -85,35 +85,56 @@ enum class WallpaperMediaKind {
 
 /**
  * Validates and classifies a user-entered online wallpaper URL.
- * Enforces HTTPS, rejects local/loopback/private host literals, and accepts standard image/video extensions
- * (or verified image endpoints) to keep network access safe and predictable.
+ * Enforces HTTPS, blocks credentials-in-URL and all loopback/private/link-local/IPv6-local literals.
  */
 fun validateOnlineWallpaperUrl(raw: String): Result<Pair<String, WallpaperMediaKind>> {
-    val trimmed = raw.trim()
+    val trimmed = raw.trim().replace(" ", "%20")
     if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("地址不能为空"))
     val uri = runCatching { URI(trimmed) }.getOrNull()
         ?: return Result.failure(IllegalArgumentException("链接格式无效"))
     if (!uri.scheme.equals("https", ignoreCase = true)) {
         return Result.failure(IllegalArgumentException("仅支持 HTTPS 安全链接"))
     }
-    val host = uri.host?.lowercase().orEmpty()
-    if (host.isBlank() ||
-        host == "localhost" ||
-        host.endsWith(".local") ||
-        host.startsWith("127.") ||
-        host.startsWith("10.") ||
-        host.startsWith("192.168.") ||
-        host == "::1"
-    ) {
-        return Result.failure(IllegalArgumentException("不允许局域网或本机地址"))
+    if (!uri.userInfo.isNullOrEmpty()) {
+        return Result.failure(IllegalArgumentException("链接不允许包含账号凭证"))
+    }
+    val rawHost = uri.host?.lowercase()?.removePrefix("[")?.removeSuffix("]").orEmpty()
+    if (isRestrictedHost(rawHost)) {
+        return Result.failure(IllegalArgumentException("不允许局域网、本机或保留地址"))
     }
     val path = uri.path?.lowercase().orEmpty()
     val kind = when {
         path.endsWith(".mp4") || path.endsWith(".webm") -> WallpaperMediaKind.Video
         path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") ->
             WallpaperMediaKind.Image
-        // Curated hosts (e.g. NASA / Wikimedia) or query-based image URLs default to image; verified by content-type on fetch.
         else -> WallpaperMediaKind.Image
     }
     return Result.success(trimmed to kind)
+}
+
+private fun isRestrictedHost(host: String): Boolean {
+    if (host.isBlank() ||
+        host == "localhost" ||
+        host.endsWith(".localhost") ||
+        host.endsWith(".local") ||
+        host.endsWith(".internal") ||
+        host == "0.0.0.0" ||
+        host == "::" ||
+        host == "::1" ||
+        host.startsWith("127.") ||
+        host.startsWith("10.") ||
+        host.startsWith("192.168.") ||
+        host.startsWith("169.254.") ||
+        host.startsWith("fc") ||
+        host.startsWith("fd") ||
+        host.startsWith("fe80:")
+    ) {
+        return true
+    }
+    // RFC 1918 172.16.0.0/12 -> 172.16.x.x through 172.31.x.x
+    if (host.startsWith("172.")) {
+        val second = host.removePrefix("172.").substringBefore('.').toIntOrNull()
+        if (second != null && second in 16..31) return true
+    }
+    return false
 }

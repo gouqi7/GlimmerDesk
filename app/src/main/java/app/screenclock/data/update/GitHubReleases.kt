@@ -11,7 +11,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-private const val LATEST_URL = "https://api.github.com/repos/AlexWuYh/ScreenClock/releases/latest"
+private const val LATEST_URL = "https://api.github.com/repos/gouqi7/GlimmerDesk/releases/latest"
 private const val BODY_LIMIT_BYTES = 256 * 1024
 
 fun interface UpdateTransport {
@@ -50,7 +50,7 @@ class HttpUpdateTransport : UpdateTransport {
         connection.readTimeout = 8_000
         connection.useCaches = false
         connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "ScreenClock")
+        connection.setRequestProperty("User-Agent", "GlimmerDesk")
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("update http")
             val deadline = System.nanoTime() + 15_000_000_000L

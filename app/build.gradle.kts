@@ -26,8 +26,8 @@ android {
         targetSdk = 37
         // Always increment versionCode on every update; never change applicationId or signing key
         // once deployed so older devices upgrade in place and reuse saved preferences.
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

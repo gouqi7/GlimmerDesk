@@ -51,18 +51,24 @@ class WallpaperStorage(private val context: Context) {
         )
     }
 
-    /** Downloads a user-entered HTTPS image or MP4 URL with size, MIME, and magic-byte checks. */
-    fun fetchCustomUrl(rawUrl: String): Result<CachedWallpaper> {
+    /**
+     * Downloads a user-entered HTTPS image or MP4 URL with size, MIME, and image-header checks.
+     * Uses a unique timestamped filename so refreshing a daily-wallpaper URL immediately triggers Compose reload,
+     * while pruning older custom downloads except [protectedPath] (the live saved wallpaper).
+     */
+    fun fetchCustomUrl(rawUrl: String, protectedPath: String? = null): Result<CachedWallpaper> {
         val validated = validateOnlineWallpaperUrl(rawUrl).getOrElse { return Result.failure(it) }
         val (url, hintKind) = validated
         val hash = sha256Short(url)
         val ext = if (hintKind == WallpaperMediaKind.Video) "mp4" else "img"
-        val target = File(dir, "remote_${hash}.$ext")
-        return downloadToFile(rawUrl = url, targetFile = target, expectedKind = hintKind)
+        val target = File(dir, "remote_${hash}_${System.currentTimeMillis()}.$ext")
+        return downloadToFile(rawUrl = url, targetFile = target, expectedKind = hintKind).onSuccess {
+            pruneCustomFiles(prefix = "remote_", keep = target, protectedPath = protectedPath)
+        }
     }
 
     /** Copies a user-selected local image or MP4 document into private storage so it survives restarts. */
-    fun importLocalUri(uri: Uri): Result<CachedWallpaper> = runCatching {
+    fun importLocalUri(uri: Uri, protectedPath: String? = null): Result<CachedWallpaper> = runCatching {
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         val isVideo = mime.startsWith("video/")
         val isImage = mime.startsWith("image/")
@@ -82,7 +88,7 @@ class WallpaperStorage(private val context: Context) {
             }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) throw IOException("保存本地壁纸失败")
-            pruneOldCustomFiles(keep = target)
+            pruneCustomFiles(prefix = "local_", keep = target, protectedPath = protectedPath)
             CachedWallpaper(target.absolutePath, isVideo = isVideo)
         } catch (error: Throwable) {
             tmp.delete()
@@ -90,8 +96,18 @@ class WallpaperStorage(private val context: Context) {
         }
     }
 
-    fun clearAllCache() {
-        dir.listFiles()?.forEach { it.delete() }
+    /**
+     * Deletes cached wallpaper files while protecting [protectedPath] (the currently saved live desk wallpaper)
+     * so cancelling an edit session never leaves the live desk pointing at a deleted file.
+     */
+    fun clearCache(protectedPath: String? = null) {
+        val safe = protectedPath?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+        dir.listFiles()?.forEach { file ->
+            val current = runCatching { file.canonicalPath }.getOrNull()
+            if (safe == null || current != safe) {
+                file.delete()
+            }
+        }
     }
 
     private fun downloadToFile(
@@ -108,7 +124,7 @@ class WallpaperStorage(private val context: Context) {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "GlimmerDesk/0.2.0 (Android)")
+                setRequestProperty("User-Agent", "GlimmerDesk/0.2.2 (Android)")
             }
             try {
                 val code = conn.responseCode
@@ -143,8 +159,14 @@ class WallpaperStorage(private val context: Context) {
                         throw IOException("下载的内容不是有效图片")
                     }
                     if (targetFile.exists()) targetFile.delete()
-                    if (!tmp.renameTo(targetFile)) throw IOException("写入壁纸缓存失败")
-                    return@runCatching CachedWallpaper(targetFile.absolutePath, isVideo = isVideo)
+                    val finalFile = if (isVideo && !targetFile.name.endsWith(".mp4")) {
+                        File(dir, targetFile.nameWithoutExtension + ".mp4")
+                    } else {
+                        targetFile
+                    }
+                    if (finalFile.exists()) finalFile.delete()
+                    if (!tmp.renameTo(finalFile)) throw IOException("写入壁纸缓存失败")
+                    return@runCatching CachedWallpaper(finalFile.absolutePath, isVideo = isVideo)
                 } catch (error: Throwable) {
                     tmp.delete()
                     throw error
@@ -157,11 +179,14 @@ class WallpaperStorage(private val context: Context) {
         throw IOException("下载中止")
     }
 
-    private fun pruneOldCustomFiles(keep: File) {
-        val customs = dir.listFiles { f -> f.name.startsWith("local_") && f != keep }
-            ?.sortedByDescending { it.lastModified() }
-            .orEmpty()
-        customs.drop(3).forEach { it.delete() }
+    private fun pruneCustomFiles(prefix: String, keep: File, protectedPath: String?) {
+        val safe = protectedPath?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+        val files = dir.listFiles { f ->
+            f.name.startsWith(prefix) &&
+                f != keep &&
+                runCatching { f.canonicalPath }.getOrNull() != safe
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        files.drop(2).forEach { it.delete() }
     }
 
     private fun copyWithLimit(input: InputStream, output: File, maxBytes: Long) {

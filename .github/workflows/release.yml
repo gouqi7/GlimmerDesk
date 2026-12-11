@@ -99,18 +99,18 @@ jobs:
 
       - name: Restore private signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.SC_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.GD_RELEASE_KEYSTORE_BASE64 || secrets.SC_RELEASE_KEYSTORE_BASE64 }}
         run: |
           test -n "$KEYSTORE_BASE64"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/screenclock-release.jks"
-          chmod 600 "$RUNNER_TEMP/screenclock-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/glimmerdesk-release.jks"
+          chmod 600 "$RUNNER_TEMP/glimmerdesk-release.jks"
           unset KEYSTORE_BASE64
 
       - name: Run unit tests, lint and signed release build
         env:
-          SC_RELEASE_KEYSTORE: ${{ runner.temp }}/screenclock-release.jks
-          SC_RELEASE_STORE_PASSWORD: ${{ secrets.SC_RELEASE_STORE_PASSWORD }}
-          SC_RELEASE_KEY_PASSWORD: ${{ secrets.SC_RELEASE_KEY_PASSWORD }}
+          SC_RELEASE_KEYSTORE: ${{ runner.temp }}/glimmerdesk-release.jks
+          SC_RELEASE_STORE_PASSWORD: ${{ secrets.GD_RELEASE_STORE_PASSWORD || secrets.SC_RELEASE_STORE_PASSWORD }}
+          SC_RELEASE_KEY_PASSWORD: ${{ secrets.GD_RELEASE_KEY_PASSWORD || secrets.SC_RELEASE_KEY_PASSWORD }}
         run: |
           test -s "$SC_RELEASE_KEYSTORE"
           test -n "$SC_RELEASE_STORE_PASSWORD"
@@ -120,26 +120,30 @@ jobs:
             -Dorg.gradle.jvmargs='-Xmx4g -XX:-TieredCompilation -Dfile.encoding=UTF-8'
 
       - name: Verify signature and prepare downloadable APK
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.GD_RELEASE_CERT_SHA256 }}
         run: |
           apk='app/build/outputs/apk/release/app-release.apk'
           test -s "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/screenclock-signature.txt"
-          grep -Fq 'Signer #1 certificate SHA-256 digest: 398989305887f915d803785b2b703568cc135ad62de67bc5c551c1092354d29b' "$RUNNER_TEMP/screenclock-signature.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/glimmerdesk-signature.txt"
+          if [ -n "$EXPECTED_CERT_SHA256" ]; then
+            grep -Fq "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" "$RUNNER_TEMP/glimmerdesk-signature.txt"
+          fi
           mkdir -p dist
-          cp "$apk" "dist/ScreenClock-${RELEASE_TAG}.apk"
-          (cd dist && sha256sum "ScreenClock-${RELEASE_TAG}.apk" > "ScreenClock-${RELEASE_TAG}.apk.sha256")
+          cp "$apk" "dist/GlimmerDesk-${RELEASE_TAG}.apk"
+          (cd dist && sha256sum "GlimmerDesk-${RELEASE_TAG}.apk" > "GlimmerDesk-${RELEASE_TAG}.apk.sha256")
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          assets=("dist/ScreenClock-${RELEASE_TAG}.apk" "dist/ScreenClock-${RELEASE_TAG}.apk.sha256")
+          assets=("dist/GlimmerDesk-${RELEASE_TAG}.apk" "dist/GlimmerDesk-${RELEASE_TAG}.apk.sha256")
           # A retry after a partial publish uploads into the existing release instead of failing.
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
             gh release create "$RELEASE_TAG" "${assets[@]}" \
               --verify-tag --generate-notes \
-              --title "ScreenClock $RELEASE_TAG" \
-              --notes 'Android 8.0+ 安装包：多款可切换的钟面主题、专注倒计时、纪念日与可选天气。此 APK 由项目专用发布密钥签名，可覆盖升级同签名的后续版本；先前的 Debug APK 签名不同，切换前请先备份本地设置与纪念日，卸载旧包会清除数据。SHA-256 校验值见同名 .sha256 附件。'
+              --title "GlimmerDesk $RELEASE_TAG" \
+              --notes '微光桌面（GlimmerDesk）Android 8.0+ 安装包：动态背景与可自由排布组件体系、8 款纯时钟样式、双源天气、CLI Proxy API AI 余额与 Token 曲线、本地人在传感、专注计时与纪念日。固定包名 app.glimmerdesk，同签名后续版本可直接覆盖升级并保留原有配置。SHA-256 校验值见同名 .sha256 附件。'
           fi

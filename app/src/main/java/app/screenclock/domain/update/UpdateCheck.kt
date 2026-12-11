@@ -8,7 +8,7 @@ sealed interface UpdateResult {
 }
 
 /** Page opened for a new version. Built from the tag, never taken from the response. */
-const val RELEASES_PAGE: String = "https://github.com/AlexWuYh/ScreenClock/releases"
+const val RELEASES_PAGE: String = "https://github.com/gouqi7/GlimmerDesk/releases"
 
 fun releasePageUrl(version: String): String = "$RELEASES_PAGE/tag/v$version"
 

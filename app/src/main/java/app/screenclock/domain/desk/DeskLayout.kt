@@ -63,8 +63,8 @@ enum class DeskWidgetId(
     Pet("pet", DeskWidgetStatus.Reserved),
     /** Reserved slot: now-playing music card & media controls. */
     Music("music", DeskWidgetStatus.Reserved),
-    /** Reserved slot: AI model API balance & usage tracker. */
-    AiBalance("ai_balance", DeskWidgetStatus.Reserved),
+    /** Active slot: CLI Proxy API Management Center remaining tokens & hourly consumption curve. */
+    AiBalance("ai_balance", DeskWidgetStatus.Active),
     /** Reserved slot: Xiaozhi voice assistant status & wake trigger. */
     Voice("voice", DeskWidgetStatus.Reserved),
     ;

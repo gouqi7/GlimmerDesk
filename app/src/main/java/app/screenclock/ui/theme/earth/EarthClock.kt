@@ -5,22 +5,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import app.screenclock.domain.time.FaceTime
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import app.screenclock.domain.time.FaceTime
 import app.screenclock.ui.theme.ClockScaffold
 import app.screenclock.ui.theme.ThemeFont
-import app.screenclock.ui.theme.splitLayout
 import app.screenclock.ui.theme.rememberThemeTypeface
 import app.screenclock.ui.theme.scene.EarthScene
+import app.screenclock.ui.theme.splitLayout
 
 /**
- * 地球景观：thin glowing digits over the night earth. The halo is a few wide
- * low-alpha strokes under one crisp outline.
+ * 星辉细字：thin glowing outline digits. Floats cleanly over any desk background when [transparentBackdrop] is true.
  */
 @Composable
 internal fun EarthClock(
@@ -33,10 +30,13 @@ internal fun EarthClock(
     modifier: Modifier = Modifier,
     preview: Boolean = false,
     onOccasionClick: (() -> Unit)? = null,
+    transparentBackdrop: Boolean = false,
 ) {
     val themeFont = rememberThemeTypeface(ThemeFont.Earth)
     Box(modifier = modifier) {
-        EarthScene(modifier = Modifier.fillMaxSize())
+        if (!transparentBackdrop) {
+            EarthScene(modifier = Modifier.fillMaxSize())
+        }
         ClockScaffold(
             face = face,
             dateLine = dateLine,
@@ -46,8 +46,9 @@ internal fun EarthClock(
             modifier = Modifier.fillMaxSize(),
             preview = preview,
             meridiemBelow = true,
-            infoColor = Color(0xFFC9C2B6),
+            infoColor = Color(0xFFD6DCE8),
             onOccasionClick = onOccasionClick,
+            compactOverlay = transparentBackdrop,
         ) { stacked, cardWidth, cardHeight, gap ->
             val areaWidth = if (stacked) cardWidth else cardWidth * 2 + gap
             val areaHeight = if (stacked) cardHeight * 2 + gap else cardHeight

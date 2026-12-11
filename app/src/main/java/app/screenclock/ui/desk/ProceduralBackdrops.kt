@@ -326,10 +326,16 @@ internal fun NebulaShaderBackdrop(animate: Boolean) {
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslNebulaBackdrop(animate: Boolean) {
+    val shader = remember { runCatching { RuntimeShader(NEBULA_AGSL_SOURCE) }.getOrNull() }
+    if (shader == null) {
+        FallbackNebulaBackdrop(animate = animate)
+        return
+    }
     val phase = rememberLoopPhase(animate = animate, durationMillis = 24_000, label = "agslNebula")
-    val shader = remember { RuntimeShader(NEBULA_AGSL_SOURCE) }
     Canvas(Modifier.fillMaxSize()) {
-        shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        shader.setFloatUniform("uResolution", w, h)
         shader.setFloatUniform("uTime", phase * 6.2831855f)
         drawRect(brush = ShaderBrush(shader))
     }

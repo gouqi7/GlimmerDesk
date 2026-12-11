@@ -103,6 +103,18 @@ class PresenceDetectorTest {
     }
 
     @Test
+    fun userInteractionDuringInitialCalibrationIsNotOverwrittenByAbsent() {
+        val detector = PresenceDetector(PresenceConfig(absentTimeoutMillis = 30_000L))
+        val empty = frame(baseLuma = 100)
+        assertEquals(PresenceState.Calibrating, detector.process(empty, 64, 48, 0L).state)
+        assertEquals(PresenceState.Present, detector.onUserInteraction(nowMillis = 250L).state)
+        // Calibration frames completing right after user tap must keep Present during timeout.
+        assertEquals(PresenceState.Present, detector.process(empty, 64, 48, 500L).state)
+        assertEquals(PresenceState.Present, detector.process(empty, 64, 48, 1_000L).state)
+        assertEquals(PresenceState.Absent, detector.process(empty, 64, 48, 31_000L).state)
+    }
+
+    @Test
     fun staticCapPreventsPermanentLockFromMovedFurniture() {
         val detector = PresenceDetector(PresenceConfig(absentTimeoutMillis = 30_000L))
         val empty = frame(baseLuma = 100)

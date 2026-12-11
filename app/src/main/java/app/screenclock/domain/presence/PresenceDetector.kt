@@ -97,8 +97,6 @@ fun extractLumaGrid(
  *  1. Short-term inter-frame motion catches walking up, sitting down, or waving.
  *  2. Frozen-baseline foreground occupancy keeps Present stable while a user sits still reading.
  *  3. Hysteresis confirmation + low-light guard prevent flicker and dark-noise false alarms.
- *
- * Not thread-safe by itself; call from the single camera analysis thread or guard externally.
  */
 class PresenceDetector(
     private var config: PresenceConfig = PresenceConfig(),
@@ -110,6 +108,7 @@ class PresenceDetector(
     private var baselineNorm: FloatArray? = null
     private var lastMotionAtMillis: Long = 0L
     private var lastActiveAtMillis: Long = 0L
+    private var hasUserActivity: Boolean = false
 
     fun updateConfig(newConfig: PresenceConfig) {
         config = newConfig
@@ -123,14 +122,19 @@ class PresenceDetector(
         baselineNorm = null
         lastMotionAtMillis = 0L
         lastActiveAtMillis = 0L
+        hasUserActivity = false
     }
 
-    /** External screen tap immediately wakes the desk without waiting for the next camera frame. */
+    /**
+     * External screen tap immediately wakes the desk without waiting for the next camera frame,
+     * and survives ongoing initial calibration without snapping back to Absent prematurely.
+     */
     fun onUserInteraction(nowMillis: Long): PresenceSnapshot {
         state = PresenceState.Present
         confirmStreak = config.enterConfirmFrames
         lastMotionAtMillis = nowMillis
         lastActiveAtMillis = nowMillis
+        hasUserActivity = true
         return PresenceSnapshot(
             state = state,
             motionScore = 1f,
@@ -170,10 +174,11 @@ class PresenceDetector(
             }
             prevNorm = norm
             calibratedCount++
-            state = if (calibratedCount >= config.calibrationFrames) {
-                PresenceState.Absent
-            } else {
-                PresenceState.Calibrating
+            val userStillActive = hasUserActivity && (nowMillis - lastActiveAtMillis) < config.absentTimeoutMillis
+            state = when {
+                userStillActive -> PresenceState.Present
+                calibratedCount >= config.calibrationFrames -> PresenceState.Absent
+                else -> PresenceState.Calibrating
             }
             return snapshot(0f, 0f, grid.meanLuma, nowMillis)
         }
@@ -192,6 +197,7 @@ class PresenceDetector(
                 if (motionScore >= config.motionKeepThreshold) {
                     lastMotionAtMillis = nowMillis
                     lastActiveAtMillis = nowMillis
+                    hasUserActivity = true
                 } else {
                     val withinStaticCap = (nowMillis - lastMotionAtMillis) < config.staticHoldCapMillis
                     if (occupancyScore >= config.occupancyKeepThreshold && withinStaticCap) {
@@ -201,7 +207,7 @@ class PresenceDetector(
                 if (nowMillis - lastActiveAtMillis >= config.absentTimeoutMillis) {
                     state = PresenceState.Absent
                     confirmStreak = 0
-                    // Absorb the new empty scene gently when static cap triggered.
+                    hasUserActivity = false
                     adaptBaseline(baseline, norm, alpha = config.backgroundAlpha * 2f)
                 }
             }
@@ -212,6 +218,7 @@ class PresenceDetector(
                         state = PresenceState.Present
                         lastMotionAtMillis = nowMillis
                         lastActiveAtMillis = nowMillis
+                        hasUserActivity = true
                     }
                 } else {
                     confirmStreak = 0

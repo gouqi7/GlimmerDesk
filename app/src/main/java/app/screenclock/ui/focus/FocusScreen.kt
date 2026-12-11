@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -134,7 +135,7 @@ fun FocusScreen(viewModel: ClockViewModel) {
     var showCustom by rememberSaveable { mutableStateOf(false) }
 
     val session = ui.session
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // delay follows uptime, so a changed clock or a return to the app starts a new wait.
     LaunchedEffect(session, generation) {
         while (isActive) {

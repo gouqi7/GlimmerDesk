@@ -242,6 +242,7 @@ internal fun pageTitle(page: SettingsPage): Int = when (page) {
     SettingsPage.Display -> R.string.section_display
     SettingsPage.Layout -> R.string.section_layout
     SettingsPage.Weather -> R.string.section_weather
+    SettingsPage.AiBalance -> R.string.section_ai_balance
     SettingsPage.BurnIn -> R.string.section_burnin
     SettingsPage.Night -> R.string.section_night
     SettingsPage.Occasion -> R.string.section_occasion
@@ -253,6 +254,7 @@ internal fun pageDescription(page: SettingsPage): Int? = when (page) {
     SettingsPage.Display -> R.string.page_display_desc
     SettingsPage.Layout -> R.string.page_layout_desc
     SettingsPage.Weather -> R.string.page_weather_desc
+    SettingsPage.AiBalance -> R.string.page_ai_balance_desc
     SettingsPage.BurnIn -> R.string.page_burnin_desc
     SettingsPage.Night -> R.string.page_night_desc
     SettingsPage.Occasion -> R.string.page_occasion_desc

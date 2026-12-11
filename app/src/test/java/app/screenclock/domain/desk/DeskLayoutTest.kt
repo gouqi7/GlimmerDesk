@@ -125,9 +125,9 @@ class DeskLayoutTest {
         assertTrue(DeskBackgroundId.OnlineWallpaper.isAnimated())
         assertTrue(DeskBackgroundId.CustomMedia.isAnimated())
         assertFalse(DeskBackgroundId.Ink.isAnimated())
-        assertEquals(listOf(DeskWidgetId.Clock, DeskWidgetId.Weather), DeskWidgetId.activeWidgets)
+        assertEquals(listOf(DeskWidgetId.Clock, DeskWidgetId.Weather, DeskWidgetId.AiBalance), DeskWidgetId.activeWidgets)
         assertEquals(
-            listOf(DeskWidgetId.Pet, DeskWidgetId.Music, DeskWidgetId.AiBalance, DeskWidgetId.Voice),
+            listOf(DeskWidgetId.Pet, DeskWidgetId.Music, DeskWidgetId.Voice),
             DeskWidgetId.reservedWidgets,
         )
     }

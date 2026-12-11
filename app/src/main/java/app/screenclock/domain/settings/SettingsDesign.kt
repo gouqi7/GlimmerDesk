@@ -24,6 +24,9 @@ data class SettingsSummaryInput(
     val digitSizeName: String,
     val weatherEnabled: Boolean,
     val weatherPlace: String?,
+    val aiBalanceEnabled: Boolean = false,
+    val aiBalanceConfigured: Boolean = false,
+    val aiBalanceHeadline: String? = null,
     val burnInEnabled: Boolean,
     val screensaverName: String,
     val idleMinutes: Int,
@@ -63,6 +66,13 @@ fun weatherSummary(input: SettingsSummaryInput): String {
     if (!input.weatherEnabled) return "已关闭"
     val place = input.weatherPlace
     return if (place.isNullOrBlank()) "已开启 · 未选城市" else "$place · 已开启"
+}
+
+fun aiBalanceSummary(input: SettingsSummaryInput): String {
+    if (!input.aiBalanceEnabled) return "已关闭"
+    if (!input.aiBalanceConfigured) return "已开启 · 未配置"
+    val headline = input.aiBalanceHeadline
+    return if (headline.isNullOrBlank()) "已配置 · 等待同步" else headline
 }
 
 fun burnInSummary(input: SettingsSummaryInput): String {
@@ -164,6 +174,7 @@ enum class SettingsPage {
     Display,
     Layout,
     Weather,
+    AiBalance,
     BurnIn,
     Night,
     Occasion,
@@ -179,7 +190,13 @@ enum class SettingsGroup { Face, Protect, Other }
  * wide layout opens by default, or entering settings looks slow on a tablet.
  */
 val SettingsGroups: List<Pair<SettingsGroup, List<SettingsPage>>> = listOf(
-    SettingsGroup.Face to listOf(SettingsPage.Display, SettingsPage.Theme, SettingsPage.Layout, SettingsPage.Weather),
+    SettingsGroup.Face to listOf(
+        SettingsPage.Display,
+        SettingsPage.Theme,
+        SettingsPage.Layout,
+        SettingsPage.Weather,
+        SettingsPage.AiBalance,
+    ),
     SettingsGroup.Protect to listOf(SettingsPage.BurnIn, SettingsPage.Night),
     SettingsGroup.Other to listOf(SettingsPage.Occasion, SettingsPage.About),
 )
@@ -267,6 +284,7 @@ fun settingsIndex(
     weatherTitle: String,
     weatherLocationTitle: String,
     weatherSearchTitle: String,
+    aiBalanceTitle: String = "AI 余额",
     burnInTitle: String,
     screensaverTitle: String,
     burnInIdleTitle: String,
@@ -297,6 +315,7 @@ fun settingsIndex(
     add(SettingsHit(weatherTitle, listOf("Open-Meteo", "天气"), SettingsPage.Weather, "weather"))
     add(SettingsHit(weatherLocationTitle, listOf("定位", "当前位置"), SettingsPage.Weather, "location"))
     add(SettingsHit(weatherSearchTitle, listOf("城市"), SettingsPage.Weather, "city"))
+    add(SettingsHit(aiBalanceTitle, listOf("AI", "Token", "余额", "CLI Proxy", "Management", "消耗", "曲线"), SettingsPage.AiBalance, "aibalance"))
     add(SettingsHit(burnInTitle, listOf("屏保"), SettingsPage.BurnIn, "burnin"))
     add(SettingsHit(screensaverTitle, listOf("漂移", "故障", "隧道", "暗影"), SettingsPage.BurnIn, "screensaver"))
     add(SettingsHit(burnInIdleTitle, listOf("闲置", "分钟"), SettingsPage.BurnIn, "idle"))

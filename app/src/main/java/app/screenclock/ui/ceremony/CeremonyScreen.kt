@@ -126,7 +126,7 @@ fun CeremonyScreen(viewModel: ClockViewModel) {
     val controls = rememberAutoHideControls()
     // In a run, a finished countdown shows its message for a while, then the next date takes over.
     // A touch gives the message more time.
-    val finished = face?.mode == CeremonyMode.Done
+    val finished = face.mode == CeremonyMode.Done
     LaunchedEffect(step, controls.tick, finished, look.autoPlaySeconds) {
         if (position == null || !finished) return@LaunchedEffect
         delay(look.autoPlaySeconds * 1000L)

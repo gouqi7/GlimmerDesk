@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import app.screenclock.domain.ai.formatTokenCount
 import app.screenclock.domain.settings.SettingsHit
 import app.screenclock.domain.settings.searchSettings
 import app.screenclock.domain.settings.settingsIndex
@@ -49,6 +50,7 @@ import app.screenclock.domain.settings.SettingsGroups
 import app.screenclock.domain.settings.SettingsPage
 import app.screenclock.domain.settings.SettingsSummaryInput
 import app.screenclock.domain.settings.aboutSummary
+import app.screenclock.domain.settings.aiBalanceSummary
 import app.screenclock.domain.settings.burnInSummary
 import app.screenclock.domain.settings.displaySummary
 import app.screenclock.domain.settings.layoutSummary
@@ -74,6 +76,7 @@ private val EntryTheme = Entry(SettingsPage.Theme, R.string.theme, AppIconKind.P
 private val EntryDisplay = Entry(SettingsPage.Display, R.string.section_display, AppIconKind.Timer, Color(0xFF2F94EE))
 private val EntryLayout = Entry(SettingsPage.Layout, R.string.section_layout, AppIconKind.Sliders, Color(0xFF16A394))
 private val EntryWeather = Entry(SettingsPage.Weather, R.string.section_weather, AppIconKind.Location, Color(0xFFE8920A))
+private val EntryAiBalance = Entry(SettingsPage.AiBalance, R.string.section_ai_balance, AppIconKind.Sliders, Color(0xFF00B8D4))
 private val EntryBurnIn = Entry(SettingsPage.BurnIn, R.string.section_burnin, AppIconKind.Timer, Color(0xFFEC5A49))
 private val EntryNight = Entry(SettingsPage.Night, R.string.section_night, AppIconKind.Moon, Color(0xFF9467E6))
 private val EntryOccasion = Entry(SettingsPage.Occasion, R.string.section_occasion, AppIconKind.Heart, Color(0xFFE45A90))
@@ -84,6 +87,7 @@ internal fun entryFor(page: SettingsPage): Entry = when (page) {
     SettingsPage.Display -> EntryDisplay
     SettingsPage.Layout -> EntryLayout
     SettingsPage.Weather -> EntryWeather
+    SettingsPage.AiBalance -> EntryAiBalance
     SettingsPage.BurnIn -> EntryBurnIn
     SettingsPage.Night -> EntryNight
     SettingsPage.Occasion -> EntryOccasion
@@ -276,7 +280,7 @@ private fun HeroCard(
                 .fillMaxWidth()
                 .height(150.dp)
                 .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(Color.Black),
+                .background(Color(0xFF0D1321)),
         ) {
             ClockFace(ui, modifier = Modifier.fillMaxSize())
         }
@@ -325,6 +329,7 @@ internal fun entrySummary(page: SettingsPage, ui: SettingsUi): String {
         SettingsPage.Display -> displaySummary(input)
         SettingsPage.Layout -> layoutSummary(input)
         SettingsPage.Weather -> weatherSummary(input)
+        SettingsPage.AiBalance -> aiBalanceSummary(input)
         SettingsPage.BurnIn -> burnInSummary(input)
         SettingsPage.Night -> nightSummary(input)
         SettingsPage.Occasion -> occasionSettingsSummary(input)
@@ -363,6 +368,12 @@ internal fun summaryInput(ui: SettingsUi): SettingsSummaryInput = SettingsSummar
     ),
     weatherEnabled = ui.weatherEnabled,
     weatherPlace = ui.cityLabel,
+    aiBalanceEnabled = ui.aiBalance.enabled,
+    aiBalanceConfigured = ui.aiBalance.isConfigured,
+    aiBalanceHeadline = ui.aiBalance.cache?.let { snap ->
+        snap.remainingTokens?.let { "剩余 ${formatTokenCount(it)}" }
+            ?: "已用 ${formatTokenCount(snap.totalTokens)}"
+    },
     burnInEnabled = ui.burnInEnabled,
     screensaverName = stringResource(screensaverThemeLabel(ui.burnInTheme)),
     idleMinutes = (normalizeIdleMillis(ui.burnInIdleMillis) / 60_000L).toInt(),
@@ -396,6 +407,7 @@ internal fun buildSettingsIndex(ui: SettingsUi): List<SettingsHit> = settingsInd
     weatherTitle = stringResource(R.string.show_weather),
     weatherLocationTitle = stringResource(R.string.weather_use_location),
     weatherSearchTitle = stringResource(R.string.weather_search),
+    aiBalanceTitle = stringResource(R.string.section_ai_balance),
     burnInTitle = stringResource(R.string.burnin_enable),
     screensaverTitle = stringResource(R.string.burnin_theme),
     burnInIdleTitle = stringResource(R.string.burnin_idle_short),

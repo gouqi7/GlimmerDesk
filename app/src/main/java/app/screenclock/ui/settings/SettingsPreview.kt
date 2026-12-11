@@ -40,8 +40,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import app.screenclock.R
 import app.screenclock.domain.burnin.ScreensaverTheme
 import app.screenclock.domain.occasion.CeremonyStyle
@@ -71,8 +73,8 @@ internal fun ClockPreview(
             .fillMaxWidth()
             .height(height)
             .clip(shape)
-            .background(Color.Black)
-            .border(1.dp, Color.Black.copy(alpha = 0.2f), shape),
+            .background(Color(0xFF0D1321))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
     ) {
         Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
             ClockFace(ui, modifier = Modifier.fillMaxSize())
@@ -102,6 +104,7 @@ internal fun ClockFace(
             digitSize = ui.digitSize,
             modifier = Modifier.fillMaxSize(),
             preview = true,
+            transparentBackdrop = true,
         )
     }
 }
@@ -171,7 +174,7 @@ private fun ThemeTile(
                     color = if (selected) palette.accent else palette.tileBorder,
                     shape = shape,
                 )
-                .background(Color.Black),
+                .background(Color(0xFF0D1321)),
         ) {
             if (ready) {
                 Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
@@ -247,7 +250,9 @@ internal fun ScreensaverPreview(theme: ScreensaverTheme, modifier: Modifier = Mo
                 color = Color.White,
                 fontSize = 44.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.offset(x = dx.dp, y = (dx / 2).dp),
+                modifier = Modifier.offset {
+                    IntOffset(dx.dp.roundToPx(), (dx / 2f).dp.roundToPx())
+                },
             )
         }
     }

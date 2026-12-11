@@ -70,6 +70,19 @@ class DeskRepository(private val context: Context) {
     suspend fun saveDesk(config: DeskConfig) {
         context.clockSettingsStore.edit { prefs -> prefs.writeDesk(config) }
     }
+
+    /**
+     * Atomically appends [id] to the persisted widget order inside a single DataStore transaction,
+     * avoiding race conditions with concurrent settings writes or stale in-memory snapshots.
+     */
+    suspend fun ensureWidgetEnabled(id: DeskWidgetId) {
+        context.clockSettingsStore.edit { prefs ->
+            val current = prefs.toDeskConfig()
+            if (!current.hasWidget(id)) {
+                prefs.writeDesk(current.copy(widgetOrder = (current.widgetOrder + id).distinct()))
+            }
+        }
+    }
 }
 
 internal fun Preferences.toDeskConfig(): DeskConfig {

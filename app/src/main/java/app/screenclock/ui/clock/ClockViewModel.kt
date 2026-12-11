@@ -18,6 +18,8 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.screenclock.R
+import app.screenclock.controller.AiBalanceController
+import app.screenclock.controller.AiBalancePanel
 import app.screenclock.controller.BurnInController
 import app.screenclock.controller.CeremonyExit
 import app.screenclock.controller.ClockFaceController
@@ -32,6 +34,7 @@ import app.screenclock.controller.SystemClockTime
 import app.screenclock.controller.WeatherController
 import app.screenclock.controller.WeatherPanel
 import app.screenclock.controller.launchPersisting
+import app.screenclock.data.ai.AiBalanceRepository
 import app.screenclock.data.bedside.BedsideRepository
 import app.screenclock.data.burnin.BurnInRepository
 import app.screenclock.data.desk.DeskRepository
@@ -46,6 +49,7 @@ import app.screenclock.data.settings.SettingsRepository
 import app.screenclock.data.weather.AndroidCoarseLocator
 import app.screenclock.data.weather.OpenMeteoClient
 import app.screenclock.data.weather.WeatherRepository
+import app.screenclock.domain.ai.AiBalancePreferences
 import app.screenclock.domain.appearance.AppearanceTone
 import app.screenclock.domain.bedside.BedsidePreferences
 import app.screenclock.domain.burnin.BurnInClock
@@ -115,6 +119,11 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         locator = AndroidCoarseLocator(application),
         time = time,
     )
+    private val aiBalanceController = AiBalanceController(
+        scope = viewModelScope,
+        store = AiBalanceRepository(application),
+        time = time,
+    )
 
     /** The saved Caiyun token; the settings field keeps its value across visits. */
     val caiyunToken: StateFlow<String?> = weatherStore.weather
@@ -127,7 +136,10 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         weather = weatherStore,
         time = time,
         systemIs24HourNow = { DateFormat.is24HourFormat(application) },
-        onMinute = { weatherController.refreshIfNeeded() },
+        onMinute = {
+            weatherController.refreshIfNeeded()
+            aiBalanceController.refreshIfNeeded()
+        },
     )
     private val occasionController = OccasionController(
         scope = viewModelScope,
@@ -174,6 +186,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     internal val displayedMinute = faceController.minute
     val minuteOfDay: StateFlow<Int> = faceController.minuteOfDay
     val weatherPanel: StateFlow<WeatherPanel> = weatherController.panel
+    val aiBalance: StateFlow<AiBalancePreferences> = aiBalanceController.prefs
+    val aiBalancePanel: StateFlow<AiBalancePanel> = aiBalanceController.panel
     val burnInPrefs: StateFlow<BurnInPreferences> = burnInController.burnInPrefs
     val bedside: StateFlow<BedsidePreferences> = burnInController.bedside
     val plugged: StateFlow<Boolean> = burnInController.plugged
@@ -255,8 +269,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         rawUrl: String,
         onResult: (Result<app.screenclock.data.desk.CachedWallpaper>) -> Unit,
     ) {
+        val protectedPath = desk.value.wallpaperFilePath
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { wallpaperStorage.fetchCustomUrl(rawUrl) }
+            val result = withContext(Dispatchers.IO) { wallpaperStorage.fetchCustomUrl(rawUrl, protectedPath) }
             onResult(result)
         }
     }
@@ -265,15 +280,17 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         uri: Uri,
         onResult: (Result<app.screenclock.data.desk.CachedWallpaper>) -> Unit,
     ) {
+        val protectedPath = desk.value.wallpaperFilePath
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { wallpaperStorage.importLocalUri(uri) }
+            val result = withContext(Dispatchers.IO) { wallpaperStorage.importLocalUri(uri, protectedPath) }
             onResult(result)
         }
     }
 
     fun clearWallpaperCache(onDone: () -> Unit) {
+        val protectedPath = desk.value.wallpaperFilePath
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { wallpaperStorage.clearAllCache() }
+            withContext(Dispatchers.IO) { wallpaperStorage.clearCache(protectedPath) }
             onDone()
         }
     }
@@ -529,11 +546,15 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         wallClockGenerationState.value = wallClockGenerationState.value + 1
     }
 
-    fun setWeatherForeground(visible: Boolean) = weatherController.setForeground(visible)
+    fun setWeatherForeground(visible: Boolean) {
+        weatherController.setForeground(visible)
+        aiBalanceController.setForeground(visible)
+    }
 
     fun onForeground() {
         onTimeChanged()
         weatherController.notifyForeground()
+        aiBalanceController.refreshIfNeeded()
     }
 
     fun setHourMode(mode: HourMode) {
@@ -607,11 +628,26 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWeatherEnabled(enabled: Boolean) {
         weatherController.setEnabled(enabled)
-        // Ensure the Weather desk widget is active as soon as the user enables Weather in Settings.
-        if (enabled && !desk.value.hasWidget(DeskWidgetId.Weather)) {
-            saveDesk(desk.value.withWidget(DeskWidgetId.Weather, enabled = true))
+        if (enabled) {
+            viewModelScope.launchPersisting { deskRepository.ensureWidgetEnabled(DeskWidgetId.Weather) }
         }
     }
+
+    fun setAiBalanceEnabled(enabled: Boolean) {
+        aiBalanceController.setEnabled(enabled)
+        if (enabled) {
+            viewModelScope.launchPersisting { deskRepository.ensureWidgetEnabled(DeskWidgetId.AiBalance) }
+        }
+    }
+
+    fun saveAiBalanceConnection(baseUrl: String, password: String, quota: Long?) {
+        aiBalanceController.saveAndRefresh(baseUrl, password, quota)
+        viewModelScope.launchPersisting { deskRepository.ensureWidgetEnabled(DeskWidgetId.AiBalance) }
+    }
+
+    fun refreshAiBalance() = aiBalanceController.refreshIfNeeded(force = true)
+
+    fun clearAiBalance() = aiBalanceController.clear()
 
     fun setUseLocation(enabled: Boolean) = weatherController.setUseLocation(enabled)
 

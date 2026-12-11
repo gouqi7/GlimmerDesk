@@ -253,13 +253,13 @@ internal fun EntryTile(
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
-            appIconChevron(palette, selected)
+            AppIconChevron(palette, selected)
         }
     }
 }
 
 @Composable
-private fun appIconChevron(palette: UiPalette, selected: Boolean) {
+private fun AppIconChevron(palette: UiPalette, selected: Boolean) {
     app.screenclock.ui.AppIcon(
         kind = app.screenclock.ui.AppIconKind.ChevronRight,
         tint = if (selected) palette.onTileSelected.copy(alpha = 0.75f) else palette.on3,

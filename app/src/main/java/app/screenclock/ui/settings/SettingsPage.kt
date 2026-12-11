@@ -12,6 +12,8 @@ import app.screenclock.ui.clock.ClockViewModel
 fun SettingsPage(viewModel: ClockViewModel) {
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val weatherPanel by viewModel.weatherPanel.collectAsStateWithLifecycle()
+    val aiBalance by viewModel.aiBalance.collectAsStateWithLifecycle()
+    val aiBalancePanel by viewModel.aiBalancePanel.collectAsStateWithLifecycle()
     val burnIn by viewModel.burnInPrefs.collectAsStateWithLifecycle()
     val bedside by viewModel.bedside.collectAsStateWithLifecycle()
     val ceremonyLook by viewModel.ceremonyLook.collectAsStateWithLifecycle()
@@ -51,6 +53,8 @@ fun SettingsPage(viewModel: ClockViewModel) {
         weather = clock?.weather,
         weatherPanel = weatherPanel,
         caiyunToken = caiyunToken,
+        aiBalance = aiBalance,
+        aiBalancePanel = aiBalancePanel,
         burnInEnabled = burnIn.enabled,
         burnInTheme = burnIn.theme,
         burnInIdleMillis = burnIn.idleMillis,
@@ -88,6 +92,10 @@ fun SettingsPage(viewModel: ClockViewModel) {
         onSearch = viewModel::searchCity,
         onSelectCity = viewModel::selectCity,
         onCaiyunToken = viewModel::setCaiyunToken,
+        onAiBalanceEnabled = viewModel::setAiBalanceEnabled,
+        onSaveAiBalance = viewModel::saveAiBalanceConnection,
+        onRefreshAiBalance = viewModel::refreshAiBalance,
+        onClearAiBalance = viewModel::clearAiBalance,
         onBurnInEnabled = viewModel::setBurnInEnabled,
         onBurnInTheme = viewModel::setBurnInTheme,
         onBurnInIdleMillis = viewModel::setBurnInIdleMillis,

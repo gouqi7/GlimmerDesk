@@ -74,6 +74,7 @@ internal fun ThemedClock(
                 modifier = modifier,
                 preview = preview,
                 onOccasionClick = onOccasionClick,
+                transparentBackdrop = transparentBackdrop,
             )
             ClockThemeId.Analog -> AnalogClock(
                 face = face,
@@ -85,6 +86,7 @@ internal fun ThemedClock(
                 modifier = modifier,
                 preview = preview,
                 onOccasionClick = onOccasionClick,
+                transparentBackdrop = transparentBackdrop,
             )
             ClockThemeId.Earth -> EarthClock(
                 face = face,
@@ -96,6 +98,7 @@ internal fun ThemedClock(
                 modifier = modifier,
                 preview = preview,
                 onOccasionClick = onOccasionClick,
+                transparentBackdrop = transparentBackdrop,
             )
             ClockThemeId.Fluid -> FluidClock(
                 face = face,
@@ -107,6 +110,7 @@ internal fun ThemedClock(
                 modifier = modifier,
                 preview = preview,
                 onOccasionClick = onOccasionClick,
+                transparentBackdrop = transparentBackdrop,
             )
             ClockThemeId.Neon -> NeonClock(
                 face = face,
@@ -118,6 +122,7 @@ internal fun ThemedClock(
                 modifier = modifier,
                 preview = preview,
                 onOccasionClick = onOccasionClick,
+                transparentBackdrop = transparentBackdrop,
             )
             ClockThemeId.Minimal -> MinimalClock(
                 face = face,

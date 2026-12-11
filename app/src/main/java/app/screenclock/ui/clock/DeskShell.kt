@@ -139,6 +139,7 @@ fun DeskShell(viewModel: ClockViewModel) {
     val occasionLine by viewModel.occasionLine.collectAsStateWithLifecycle()
     val pinnedOccasionId by viewModel.pinnedOccasionId.collectAsStateWithLifecycle()
     val desk by viewModel.desk.collectAsStateWithLifecycle()
+    val aiBalance by viewModel.aiBalance.collectAsStateWithLifecycle()
     val presence by viewModel.presence.collectAsStateWithLifecycle()
     val presenceWakeGen by viewModel.presenceWakeGeneration.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -324,11 +325,13 @@ fun DeskShell(viewModel: ClockViewModel) {
                         weatherStyle = activeDesk.weatherStyle,
                         weatherEnabled = clock?.weatherEnabled == true,
                         cityLabel = clock?.cityLabel,
+                        aiBalance = aiBalance,
                         clockTransparentBackdrop = activeDesk.clockTransparentBackdrop,
                         dynamicBackground = activeDesk.background.isDynamic,
                         widgetOrder = activeDesk.widgetOrder.filter { id ->
                             when {
                                 id == DeskWidgetId.Weather -> editing || clock?.weatherEnabled == true
+                                id == DeskWidgetId.AiBalance -> editing || aiBalance.enabled
                                 id.isReserved -> editing
                                 else -> true
                             }
@@ -346,7 +349,7 @@ fun DeskShell(viewModel: ClockViewModel) {
                         onSelect = onSelect,
                         onMove = onMove,
                         onResize = onResize,
-                        onOccasionClick = openId?.let { id -> { viewModel.openCeremony(id, fromList = false) } },
+                        onOccasionClick = if (editing) null else openId?.let { id -> { viewModel.openCeremony(id, fromList = false) } },
                     ),
                     modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
                 )
@@ -525,6 +528,7 @@ fun DeskShell(viewModel: ClockViewModel) {
                 selectedWidget = selectedWidget,
                 landscape = landscape,
                 weatherEnabled = clock?.weatherEnabled == true,
+                aiBalanceConfigured = aiBalance.isConfigured,
                 onSelectTab = { editorTab = it },
                 onBackground = { background ->
                     draft = (draft ?: liveDesk).copy(background = background)
@@ -562,6 +566,13 @@ fun DeskShell(viewModel: ClockViewModel) {
                     draft = null
                     viewModel.openSettings(SettingsSubPage.Weather)
                 },
+                onOpenAiBalanceSettings = {
+                    viewModel.saveDesk(draft ?: liveDesk)
+                    editing = false
+                    draft = null
+                    viewModel.openSettings(SettingsSubPage.AiBalance)
+                },
+                onRefreshAiBalance = viewModel::refreshAiBalance,
             )
         }
         if (wallpaperHubOpen) {
@@ -716,6 +727,7 @@ private fun CompactDeskEditorDeck(
     selectedWidget: DeskWidgetId,
     landscape: Boolean,
     weatherEnabled: Boolean,
+    aiBalanceConfigured: Boolean,
     onSelectTab: (DeskEditorTab) -> Unit,
     onBackground: (DeskBackgroundId) -> Unit,
     onOpenWallpaperHub: () -> Unit,
@@ -726,6 +738,8 @@ private fun CompactDeskEditorDeck(
     onWeatherStyle: (WeatherWidgetStyle) -> Unit,
     onOpenClockStyles: () -> Unit,
     onOpenWeatherSettings: () -> Unit,
+    onOpenAiBalanceSettings: () -> Unit,
+    onRefreshAiBalance: () -> Unit,
 ) {
     val selectedLayout = desk.layoutOf(selectedWidget, landscape)
     val selectedScale = selectedLayout.normalizedScale
@@ -953,6 +967,20 @@ private fun CompactDeskEditorDeck(
                                 label = stringResource(R.string.desk_quick_weather_enable),
                                 selected = true,
                                 onClick = onOpenWeatherSettings,
+                            )
+                        }
+                    }
+                    if (selectedWidget == DeskWidgetId.AiBalance) {
+                        EditorChip(
+                            label = stringResource(R.string.desk_quick_ai_balance_config),
+                            selected = !aiBalanceConfigured,
+                            onClick = onOpenAiBalanceSettings,
+                        )
+                        if (aiBalanceConfigured) {
+                            EditorChip(
+                                label = stringResource(R.string.desk_quick_ai_balance_refresh),
+                                selected = false,
+                                onClick = onRefreshAiBalance,
                             )
                         }
                     }

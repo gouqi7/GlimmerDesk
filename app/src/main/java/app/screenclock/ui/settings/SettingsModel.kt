@@ -1,6 +1,8 @@
 package app.screenclock.ui.settings
 
+import app.screenclock.controller.AiBalancePanel
 import app.screenclock.controller.WeatherPanel
+import app.screenclock.domain.ai.AiBalancePreferences
 import app.screenclock.domain.appearance.AppearanceTone
 import app.screenclock.domain.burnin.ScreensaverTheme
 import app.screenclock.domain.occasion.CeremonyLook
@@ -44,6 +46,8 @@ internal data class SettingsUi(
     val weather: WeatherCache? = null,
     val weatherPanel: WeatherPanel = WeatherPanel(),
     val caiyunToken: String? = null,
+    val aiBalance: AiBalancePreferences = AiBalancePreferences(),
+    val aiBalancePanel: AiBalancePanel = AiBalancePanel(),
     val burnInEnabled: Boolean = false,
     val burnInTheme: ScreensaverTheme = ScreensaverTheme.Drift,
     val burnInIdleMillis: Long = 0L,
@@ -83,6 +87,10 @@ internal class SettingsActions(
     val onSearch: (String) -> Unit,
     val onSelectCity: (CityCandidate) -> Unit,
     val onCaiyunToken: (String) -> Unit,
+    val onAiBalanceEnabled: (Boolean) -> Unit,
+    val onSaveAiBalance: (baseUrl: String, password: String, quota: Long?) -> Unit,
+    val onRefreshAiBalance: () -> Unit,
+    val onClearAiBalance: () -> Unit,
     val onBurnInEnabled: (Boolean) -> Unit,
     val onBurnInTheme: (ScreensaverTheme) -> Unit,
     val onBurnInIdleMillis: (Long) -> Unit,
